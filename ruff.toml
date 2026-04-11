@@ -1,0 +1,12 @@
+line-length = 100
+target-version = "py311"
+
+[lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "RUF"]
+ignore = ["E501"]  # line length handled by formatter
+
+[lint.per-file-ignores]
+"tests/**" = ["B011", "N802"]
+# Qt subclasses must keep Qt's camelCase method names for overrides,
+# and Qt idiomatically uses mutable default args (QModelIndex()).
+"mailstore/ui/**" = ["N802", "B008"]

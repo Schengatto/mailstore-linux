@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mailstore-linux"
+version = "0.1.0"
+description = "Portable MailStore-style email archiver for Linux Mint"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "MailStore Linux contributors" }]
+license = { text = "GPL-3.0-or-later" }
+dependencies = [
+    "PyQt6>=6.6",
+    "PyQt6-WebEngine>=6.6",
+    "PyNaCl>=1.5",
+    "argon2-cffi>=23.1",
+    "pypdf>=4.0",
+    "python-docx>=1.1",
+    "chardet>=5.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-qt>=4.4",
+    "pytest-cov>=4.1",
+    "ruff>=0.4",
+    "mypy>=1.10",
+    "types-chardet",
+]
+
+[project.scripts]
+mailstore = "mailstore.app:main"
+
+[tool.setuptools.packages.find]
+include = ["mailstore*"]
+exclude = ["tests*"]
+
+[tool.setuptools.package-data]
+mailstore = [
+    "storage/migrations/*.sql",
+    "ui/translations/*.qm",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "ui: tests requiring Qt event loop",
+]

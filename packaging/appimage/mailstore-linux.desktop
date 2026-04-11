@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=MailStoreLinux
+Comment=Archiviatore portabile di email
+Exec=mailstore
+Icon=mailstore-linux
+Categories=Office;Email;
+StartupNotify=true
+Terminal=false

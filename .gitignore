@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+
+# Tests
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# IDE
+.vscode/
+.idea/
+
+# Git worktrees
+.worktrees/
+
+# AppImage build artifacts
+packaging/appimage/AppDir/
+packaging/appimage/*.AppImage
+appimagetool*
+
+# User data (never commit)
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Translations compiled
+*.qm

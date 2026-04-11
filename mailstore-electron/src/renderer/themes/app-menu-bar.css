@@ -1,0 +1,69 @@
+.app-menu-bar {
+  display: flex;
+  align-items: stretch;
+  height: 28px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.app-menu-top {
+  position: relative;
+}
+
+.app-menu-top-item {
+  padding: 0 12px;
+  line-height: 28px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.app-menu-top-item:hover,
+.app-menu-top-item.is-open {
+  background: var(--bg-selected);
+}
+
+.app-menu-dropdown {
+  position: absolute;
+  top: 28px;
+  left: 0;
+  min-width: 200px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 12px var(--shadow);
+  z-index: 1000;
+  padding: 4px 0;
+}
+
+.app-menu-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 16px;
+  color: var(--text-primary);
+  cursor: pointer;
+  gap: 24px;
+}
+
+.app-menu-item:hover:not(.is-disabled) {
+  background: var(--bg-selected);
+}
+
+.app-menu-item.is-disabled {
+  color: var(--text-muted, var(--text-secondary));
+  opacity: 0.55;
+  cursor: default;
+}
+
+.app-menu-item-shortcut {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.app-menu-separator {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 0;
+}

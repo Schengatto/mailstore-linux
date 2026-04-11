@@ -1,0 +1,13 @@
+appId: com.mailstore.linux
+productName: MailStore Linux
+directories:
+  output: release
+linux:
+  target: AppImage
+  category: Office
+files:
+  - dist/**/*
+  - resources/**/*
+  - "!node_modules/**/{test,__tests__,tests}/**"
+asar: true
+npmRebuild: true
