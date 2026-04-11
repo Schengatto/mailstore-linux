@@ -1,22 +1,24 @@
 """Right-pane message viewer.
 
-Headers + body. HTML body rendered in QWebEngineView with remote loading and
-JavaScript both DISABLED for privacy ("don't phone home" while viewing
-archives).
+Headers + body. HTML body rendered in QWebEngineView (JavaScript disabled).
+Remote images and CSS are loaded so the email looks like it would in a
+normal email client; navigation to external pages is intercepted and
+opened in the system browser instead.
 """
 
 from __future__ import annotations
 
-import contextlib
-import subprocess
-import tempfile
+import base64
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QUrl, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QDesktopServices
 from PyQt6.QtPrintSupport import QPrintDialog, QPrinter
 from PyQt6.QtWidgets import (
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -29,7 +31,7 @@ from PyQt6.QtWidgets import (
 )
 
 try:
-    from PyQt6.QtWebEngineCore import QWebEngineSettings
+    from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
     from PyQt6.QtWebEngineWidgets import QWebEngineView
 
     HAS_WEBENGINE = True
@@ -37,6 +39,22 @@ except ImportError:
     HAS_WEBENGINE = False
 
 from mailstore.imap.parse import parse_message
+
+
+if HAS_WEBENGINE:
+
+    class _EmailWebPage(QWebEnginePage):
+        """Page that blocks link navigation and opens URLs in the system browser."""
+
+        def acceptNavigationRequest(
+            self, url: QUrl, nav_type: QWebEnginePage.NavigationType, is_main: bool
+        ) -> bool:
+            # Allow the initial setHtml() load.
+            if nav_type != QWebEnginePage.NavigationType.NavigationTypeLinkClicked:
+                return True
+            # Open clicked links externally.
+            QDesktopServices.openUrl(url)
+            return False
 
 
 class MessagePreview(QWidget):
@@ -71,19 +89,35 @@ class MessagePreview(QWidget):
         layout.addWidget(self.body_stack, stretch=3)
 
         self.text_view = QTextBrowser()
+        self.text_view.setObjectName("emailBodyText")
+        self.text_view.setOpenExternalLinks(True)
         self.body_stack.addWidget(self.text_view)
         if HAS_WEBENGINE:
+            profile = QWebEngineProfile(self)
+            profile.setHttpCacheType(
+                QWebEngineProfile.HttpCacheType.NoCache,
+            )
+            profile.setHttpUserAgent(
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
+            )
+            page = _EmailWebPage(profile, self)
+            page.setBackgroundColor(QColor("white"))
+
             self.html_view = QWebEngineView()
+            self.html_view.setPage(page)
+            self.html_view.setObjectName("emailBodyHtml")
+
             settings = self.html_view.settings()
             settings.setAttribute(
-                QWebEngineSettings.WebAttribute.AutoLoadImages, False
+                QWebEngineSettings.WebAttribute.AutoLoadImages, True
             )
             settings.setAttribute(
                 QWebEngineSettings.WebAttribute.JavascriptEnabled, False
             )
             settings.setAttribute(
                 QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls,
-                False,
+                True,
             )
             self.body_stack.addWidget(self.html_view)
         self.attach_label = QLabel(self.tr("Allegati:"))
@@ -118,10 +152,18 @@ class MessagePreview(QWidget):
         self.headers.setText("<br/>".join(header_lines))
         self.headers.setTextFormat(Qt.TextFormat.RichText)
 
-        if msg.body_html and HAS_WEBENGINE:
-            self.html_view.setHtml(msg.body_html)
-            self.body_stack.setCurrentWidget(self.html_view)
+        if msg.body_html:
+            html = self._resolve_cid_references(msg.body_html, msg.cid_map)
+            html = self._ensure_html_defaults(html)
+            if HAS_WEBENGINE:
+                self.html_view.setHtml(html, QUrl("https://mail.local/"))
+                self.body_stack.setCurrentWidget(self.html_view)
+            else:
+                self._set_text_view_html_mode(True)
+                self.text_view.setHtml(html)
+                self.body_stack.setCurrentWidget(self.text_view)
         else:
+            self._set_text_view_html_mode(False)
             self.text_view.setPlainText(msg.body_text or "")
             self.body_stack.setCurrentWidget(self.text_view)
 
@@ -141,7 +183,7 @@ class MessagePreview(QWidget):
         self.headers.clear()
         self.text_view.clear()
         if HAS_WEBENGINE:
-            self.html_view.setHtml("")
+            self.html_view.setHtml("", QUrl("about:blank"))
         self.attach_list.clear()
         self._current_attachments = []
         self._has_message = False
@@ -160,18 +202,91 @@ class MessagePreview(QWidget):
         if HAS_WEBENGINE and isinstance(current, QWebEngineView):
             current.page().print(printer, lambda ok: None)
         else:
-            self.text_view.print_(printer)
+            doc = self.text_view.document().clone()
+            page_rect = printer.pageRect(QPrinter.Unit.Point)
+            doc.setPageSize(page_rect.size())
+            doc.print(printer)
+
+    def _set_text_view_html_mode(self, enabled: bool) -> None:
+        """Toggle the dynamic property so QSS can switch colours."""
+        self.text_view.setProperty("htmlMode", enabled)
+        self.text_view.style().unpolish(self.text_view)
+        self.text_view.style().polish(self.text_view)
+
+    _DEFAULT_HEAD = (
+        '<meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        "<style>"
+        "body { background:#fff; color:#000; font-family:sans-serif; "
+        "margin:0; padding:8px; word-wrap:break-word; }"
+        "a { color:#1a73e8; }"
+        "img { max-width:100%; height:auto; }"
+        "table { max-width:100%; }"
+        "</style>"
+    )
+
+    @classmethod
+    def _ensure_html_defaults(cls, html: str) -> str:
+        """Ensure email HTML has a proper document structure and defaults.
+
+        Injects a viewport meta, charset, and low-specificity fallback styles
+        *before* the email's own styles so they always take precedence.
+        """
+        defaults = cls._DEFAULT_HEAD
+        lower = html.lower()
+
+        # Inject right after <head> opening tag.
+        head_open = lower.find("<head")
+        if head_open != -1:
+            insert = lower.find(">", head_open) + 1
+            return html[:insert] + defaults + html[insert:]
+
+        # Has <body> but no <head>: add one.
+        body_idx = lower.find("<body")
+        if body_idx != -1:
+            return (
+                "<html><head>" + defaults + "</head>"
+                + html[body_idx:]
+                + "</html>"
+            )
+
+        # Bare HTML fragment.
+        return (
+            "<html><head>" + defaults + "</head><body>"
+            + html
+            + "</body></html>"
+        )
+
+    @staticmethod
+    def _resolve_cid_references(
+        html: str, cid_map: dict[str, tuple[str, bytes]]
+    ) -> str:
+        """Replace cid: references in HTML with inline data URIs."""
+        if not cid_map:
+            return html
+
+        def _replace(match: re.Match[str]) -> str:
+            cid = match.group(1)
+            entry = cid_map.get(cid)
+            if entry is None:
+                return match.group(0)
+            content_type, payload = entry
+            b64 = base64.b64encode(payload).decode("ascii")
+            return f"data:{content_type};base64,{b64}"
+
+        return re.sub(r"cid:([^\"'\s)]+)", _replace, html)
 
     def _open_attachment(self, item: QListWidgetItem) -> None:
         idx = self.attach_list.row(item)
         att = self._current_attachments[idx]
-        with tempfile.NamedTemporaryFile(
-            delete=False, suffix=Path(att.filename).suffix or ".bin"
-        ) as fp:
-            fp.write(att.payload)
-            tmp_path = fp.name
-        with contextlib.suppress(FileNotFoundError, OSError):
-            subprocess.Popen(["xdg-open", tmp_path])
+        dest, _ = QFileDialog.getSaveFileName(
+            self,
+            self.tr("Salva allegato"),
+            str(Path.home() / att.filename),
+        )
+        if not dest:
+            return
+        Path(dest).write_bytes(att.payload)
 
     def set_current_message_id(self, message_id: int | None) -> None:
         """Record which DB message the currently shown raw blob corresponds to.

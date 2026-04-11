@@ -10,6 +10,7 @@ import type { SyncStats } from '@shared/types';
 const COMMIT_EVERY = 50;
 
 type ProgressCallback = (folderPath: string, current: number, total: number) => void;
+type StatusCallback = (message: string) => void;
 
 export class SyncService {
   private readonly db: Database;
@@ -20,12 +21,14 @@ export class SyncService {
   private readonly username: string;
   private readonly password: string;
   private readonly onProgress?: ProgressCallback;
+  private readonly onStatus?: StatusCallback;
   private shouldStop = false;
 
   constructor(
     db: Database, blobs: BlobStore, fts: FtsIndex, imap: ImapClient,
     accountId: number, username: string, password: string,
     onProgress?: ProgressCallback,
+    onStatus?: StatusCallback,
   ) {
     this.db = db;
     this.blobs = blobs;
@@ -35,10 +38,15 @@ export class SyncService {
     this.username = username;
     this.password = password;
     this.onProgress = onProgress;
+    this.onStatus = onStatus;
   }
 
   cancel(): void {
     this.shouldStop = true;
+    // Also forcefully abort any in-flight IMAP operation so the awaited
+    // promise (connect/login/listFolders/fetchMessage) rejects immediately
+    // instead of hanging until a socket timeout fires.
+    this.imap.abort();
   }
 
   async run(): Promise<SyncStats> {
@@ -49,12 +57,16 @@ export class SyncService {
       errors: [],
     };
 
+    this.onStatus?.('Connessione al server IMAP...');
     await this.imap.login(this.username, this.password);
     try {
+      this.onStatus?.('Lettura elenco cartelle...');
       const folders = await this.imap.listFolders();
+      this.onStatus?.(`${folders.length} cartelle trovate`);
       for (const folder of folders) {
         if (this.shouldStop) break;
         try {
+          this.onStatus?.(`Sincronizzazione cartella: ${folder.path}`);
           await this.syncFolder(folder, stats);
           stats.foldersProcessed++;
         } catch (err: unknown) {

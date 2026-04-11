@@ -18,8 +18,14 @@ htmlcov/
 .vscode/
 .idea/
 
+# Node
+node_modules/
+
 # Git worktrees
 .worktrees/
+
+# Superpowers local state
+.superpowers/
 
 # AppImage build artifacts
 packaging/appimage/AppDir/

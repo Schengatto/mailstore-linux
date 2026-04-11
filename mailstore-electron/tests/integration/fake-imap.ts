@@ -24,6 +24,10 @@ export class FakeImapClient {
     this.loggedIn = false;
   }
 
+  abort(): void {
+    this.loggedIn = false;
+  }
+
   async listFolders(): Promise<DiscoveredFolder[]> {
     return Array.from(this.folders.keys()).map((p) => ({
       path: p, delimiter: '/', rawName: p,

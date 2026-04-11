@@ -1,9 +1,11 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useIpc } from '../hooks/useIpc';
+import type { Account } from '@shared/types';
 
-const tiles = [
+const browseTile = { path: '/browser', label: 'Sfoglia Archivio', icon: '📂', description: 'Esplora cartelle e messaggi' };
+const baseTiles = [
   { path: '/archive', label: 'Archivia Email', icon: '📥', description: 'Aggiungi account e sincronizza' },
-  { path: '/browser', label: 'Sfoglia Archivio', icon: '📂', description: 'Esplora cartelle e messaggi' },
   { path: '/search', label: 'Cerca', icon: '🔍', description: 'Ricerca full-text nell\'archivio' },
   { path: '/admin', label: 'Strumenti', icon: '⚙️', description: 'Manutenzione e sicurezza' },
   { path: '/guida', label: 'Guida', icon: '📖', description: 'Guida utente' },
@@ -12,6 +14,9 @@ const tiles = [
 
 export function StartPage(): React.ReactElement {
   const navigate = useNavigate();
+  const { data: accounts } = useIpc<Account[]>('accounts:list');
+  const hasArchive = (accounts ?? []).length > 0;
+  const tiles = hasArchive ? [browseTile, ...baseTiles] : baseTiles;
   return (
     <div>
       <h1 style={{ marginBottom: 24 }}>MailStore Linux</h1>

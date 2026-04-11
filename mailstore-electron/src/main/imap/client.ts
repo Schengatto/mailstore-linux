@@ -38,6 +38,8 @@ export class ImapClient {
       secure: this.useSsl,
       auth: { user: username, pass: password },
       logger: false,
+      greetingTimeout: 15_000,
+      socketTimeout: 30_000,
     });
     await this.client.connect();
   }
@@ -47,6 +49,18 @@ export class ImapClient {
       await this.client.logout();
     } catch {
       // Swallow logout errors
+    }
+  }
+
+  /**
+   * Abort any in-flight IMAP operation immediately by destroying the socket.
+   * Used to implement sync cancellation during connect/login/listFolders/fetch.
+   */
+  abort(): void {
+    try {
+      this.client?.close();
+    } catch {
+      // ignore
     }
   }
 

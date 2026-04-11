@@ -115,6 +115,17 @@ L'interfaccia ha 3 pannelli:
 
 **Privacy:** quando un'email contiene immagini esterne (di solito sono "tracking pixel" che dicono al mittente che l'hai aperta), l'app **non le carica** automaticamente.
 
+## Stampare un'email
+
+Quando stai visualizzando un messaggio nell'anteprima, puoi stamparlo in tre modi:
+
+1. **Menu File → Stampa** (o la scorciatoia **Ctrl+P**)
+2. **Pulsante stampante** nella barra strumenti dell'anteprima messaggio
+
+Si apre la finestra di stampa del sistema operativo, dove puoi scegliere la stampante (o "Stampa su PDF") e le opzioni di pagina.
+
+**Nota:** il pulsante e la voce di menu sono attivi solo quando un messaggio e' selezionato nell'anteprima.
+
 ## Cercare le email
 
 In alto a destra c'e' la barra di ricerca. Scrivi una o piu' parole e premi Invio. La ricerca esplora:

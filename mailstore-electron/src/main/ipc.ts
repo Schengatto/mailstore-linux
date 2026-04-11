@@ -127,10 +127,16 @@ export function registerIpcHandlers(
       (folderPath, current, total) => {
         mainWindow.webContents.send('sync:progress', { folderPath, current, total });
       },
+      (message) => {
+        mainWindow.webContents.send('sync:status', message);
+      },
     );
-    const stats = await activeSyncService.run();
-    activeSyncService = null;
-    return stats;
+    try {
+      const stats = await activeSyncService.run();
+      return stats;
+    } finally {
+      activeSyncService = null;
+    }
   });
   ipcMain.handle('sync:cancel', () => { activeSyncService?.cancel(); });
 

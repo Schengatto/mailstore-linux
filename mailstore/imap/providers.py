@@ -68,7 +68,7 @@ PROVIDERS: list[Provider] = [
     ),
     Provider(
         id="outlook",
-        display_name="Outlook.com / Hotmail / Live",
+        display_name="Outlook",
         imap_host="outlook.office365.com",
         imap_port=993,
         use_ssl=True,
@@ -89,7 +89,7 @@ PROVIDERS: list[Provider] = [
     ),
     Provider(
         id="gmail",
-        display_name="Gmail (con App Password)",
+        display_name="Gmail",
         imap_host="imap.gmail.com",
         imap_port=993,
         use_ssl=True,
@@ -100,7 +100,7 @@ PROVIDERS: list[Provider] = [
     ),
     Provider(
         id="generic_imap",
-        display_name="Altro (IMAP generico)",
+        display_name="Altro",
         imap_host=None,
         imap_port=993,
         use_ssl=True,

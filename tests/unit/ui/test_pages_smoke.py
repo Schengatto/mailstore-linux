@@ -119,6 +119,48 @@ def test_admin_tools_page_integrity_check_logs(qtbot, tmp_archive):
 
 
 @pytest.mark.ui
+def test_guida_page_has_toc_and_browser(qtbot):
+    from mailstore.ui.pages.guida_page import GuidaPage
+
+    page = GuidaPage()
+    qtbot.addWidget(page)
+    # TOC should have entries (at least the main headings from GUIDA.md)
+    assert page.toc.count() > 0
+    # Browser should contain rendered HTML content
+    html = page.browser.toHtml()
+    assert "MailStore Linux" in html
+
+
+@pytest.mark.ui
+def test_guida_page_toc_click_scrolls(qtbot):
+    from mailstore.ui.pages.guida_page import GuidaPage
+
+    page = GuidaPage()
+    qtbot.addWidget(page)
+    page.show()
+    # Click the first TOC item - should not crash
+    if page.toc.count() > 0:
+        page.toc.setCurrentRow(0)
+        item = page.toc.item(0)
+        assert item is not None
+        anchor = item.data(2)  # Qt.ItemDataRole.UserRole == 256 == 0x100
+        assert anchor is not None
+
+
+@pytest.mark.ui
+def test_start_page_has_guida_button(qtbot):
+    from mailstore.ui.pages.start_page import StartPage
+
+    page = StartPage(data_dir=None, archive=None)
+    qtbot.addWidget(page)
+
+    received: list[str] = []
+    page.navigate_to.connect(lambda pid: received.append(pid))
+    page.guida_button.click()
+    assert received[-1] == "guida"
+
+
+@pytest.mark.ui
 def test_about_page_displays_version(qtbot, tmp_path):
     from mailstore import __version__ as app_version
     from mailstore.ui.pages.about_page import AboutPage

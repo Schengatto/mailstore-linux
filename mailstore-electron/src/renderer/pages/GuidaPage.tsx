@@ -5,10 +5,11 @@ export function GuidaPage(): React.ReactElement {
 
   useEffect(() => {
     import('marked').then(({ marked }) => {
-      fetch('./GUIDA.md')
-        .then((r) => r.text())
-        .then((md) => setHtml(marked(md) as string))
-        .catch(() => setHtml('<p>Guida non disponibile</p>'));
+      window.api.invoke('app:read-guide').then((result) => {
+        const md = result as string | null;
+        if (md) setHtml(marked(md) as string);
+        else setHtml('<p>Guida non disponibile</p>');
+      }).catch(() => setHtml('<p>Guida non disponibile</p>'));
     });
   }, []);
 

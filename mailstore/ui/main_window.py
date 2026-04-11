@@ -19,6 +19,7 @@ from mailstore.services.search_service import SearchService
 from mailstore.ui.dialogs.sync_progress_dialog import SyncProgressDialog
 from mailstore.ui.navigator.navigator_widget import NavigatorWidget
 from mailstore.ui.pages.about_page import AboutPage
+from mailstore.ui.pages.guida_page import GuidaPage
 from mailstore.ui.pages.admin_tools_page import AdminToolsPage
 from mailstore.ui.pages.archive_browser_page import ArchiveBrowserPage
 from mailstore.ui.pages.archive_email_page import ArchiveEmailPage
@@ -78,6 +79,11 @@ class MainWindow(QMainWindow):
         file_menu.addAction(quit_act)
 
         help_menu = bar.addMenu(self.tr("&Aiuto"))
+        guida_act = QAction(self.tr("&Guida utente"), self)
+        guida_act.setShortcut(QKeySequence("F1"))
+        guida_act.triggered.connect(lambda: self.navigate("guida", {}))
+        help_menu.addAction(guida_act)
+        help_menu.addSeparator()
         about_act = QAction(self.tr("&Informazioni"), self)
         about_act.triggered.connect(lambda: self.navigate("about", {}))
         help_menu.addAction(about_act)
@@ -121,6 +127,9 @@ class MainWindow(QMainWindow):
 
         admin = AdminToolsPage(archive, self.credential_service)
         self._pages["admin"] = admin
+
+        guida = GuidaPage()
+        self._pages["guida"] = guida
 
         about = AboutPage(self.data_dir)
         self._pages["about"] = about

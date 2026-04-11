@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import type { DockviewContainerHandle, PanelId } from './DockviewContainer';
+import type { DockviewContainerHandle } from './DockviewContainer';
 import { useBrowserContext } from './BrowserContext';
 
 interface Props {
@@ -20,7 +20,6 @@ export function ViewMenu({ dockRef }: Props): React.ReactElement {
     return () => document.removeEventListener('mousedown', handler);
   }, [open]);
 
-  const toggle = (id: PanelId) => { dockRef.current?.togglePanel(id); setOpen(false); };
   const reset = () => { dockRef.current?.resetLayout(); setOpen(false); };
   const popOut = () => {
     if (ctx.selectedMessageId) {
@@ -41,10 +40,6 @@ export function ViewMenu({ dockRef }: Props): React.ReactElement {
           display: 'flex', flexDirection: 'column',
         }}>
           <button className="menu-item" onClick={reset}>Ripristina layout predefinito</button>
-          <div style={{ borderTop: '1px solid var(--border)' }} />
-          <button className="menu-item" onClick={() => toggle('folders')}>Mostra/Nascondi Cartelle</button>
-          <button className="menu-item" onClick={() => toggle('messages')}>Mostra/Nascondi Lista</button>
-          <button className="menu-item" onClick={() => toggle('preview')}>Mostra/Nascondi Anteprima</button>
           <div style={{ borderTop: '1px solid var(--border)' }} />
           <button className="menu-item" disabled={!ctx.selectedMessageId} onClick={popOut}>
             Apri anteprima in finestra separata

@@ -28,6 +28,7 @@ class ParsedMessage:
     body_html: str | None
     has_attachments: bool
     attachments: list[ParsedAttachment] = field(default_factory=list)
+    cid_map: dict[str, tuple[str, bytes]] = field(default_factory=dict)
 
 
 def _decode_header(value: str | None) -> str | None:
@@ -64,6 +65,7 @@ def parse_message(raw: bytes) -> ParsedMessage:
     body_text_parts: list[str] = []
     body_html: str | None = None
     attachments: list[ParsedAttachment] = []
+    cid_map: dict[str, tuple[str, bytes]] = {}
 
     if msg.is_multipart():
         for part in msg.walk():
@@ -71,6 +73,15 @@ def parse_message(raw: bytes) -> ParsedMessage:
             ctype = part.get_content_type()
             if part.is_multipart():
                 continue
+
+            # Collect inline images referenced by Content-ID.
+            content_id = part.get("Content-ID")
+            if content_id and ctype.startswith("image/"):
+                cid = content_id.strip("<>")
+                raw_payload = part.get_payload(decode=True)
+                if isinstance(raw_payload, bytes):
+                    cid_map[cid] = (ctype, raw_payload)
+
             if "attachment" in cdisp or part.get_filename():
                 fname = _decode_header(part.get_filename()) or "unnamed"
                 raw_payload = part.get_payload(decode=True)
@@ -109,4 +120,5 @@ def parse_message(raw: bytes) -> ParsedMessage:
         body_html=body_html,
         has_attachments=len(attachments) > 0,
         attachments=attachments,
+        cid_map=cid_map,
     )

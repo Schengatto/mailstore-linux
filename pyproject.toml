@@ -41,6 +41,8 @@ exclude = ["tests*"]
 mailstore = [
     "storage/migrations/*.sql",
     "ui/translations/*.qm",
+    "ui/themes/*.qss",
+    "resources/*.md",
 ]
 
 [tool.pytest.ini_options]

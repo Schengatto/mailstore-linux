@@ -36,6 +36,75 @@ class FetchedMessage:
     flags: list[str]
 
 
+def _parse_list_token(s: str) -> tuple[str | None, str]:
+    """Parse one quoted-string / NIL / atom from the start of `s`.
+
+    Returns (value, remainder). For a quoted string, surrounding quotes are
+    stripped and backslash-escapes resolved. For NIL, returns the literal
+    string "NIL" (caller decides how to interpret it). For an atom, returns
+    the atom up to the next whitespace.
+    """
+    if not s:
+        return None, s
+    if s[0] == '"':
+        out: list[str] = []
+        i = 1
+        while i < len(s):
+            ch = s[i]
+            if ch == "\\" and i + 1 < len(s):
+                out.append(s[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                return "".join(out), s[i + 1 :]
+            out.append(ch)
+            i += 1
+        return None, s  # unterminated quoted string
+    end = len(s)
+    for i, ch in enumerate(s):
+        if ch == " ":
+            end = i
+            break
+    return s[:end], s[end:]
+
+
+def _parse_list_line(line: str) -> tuple[str, str] | None:
+    """Parse an IMAP LIST/LSUB response line.
+
+    Handles both quoted mailbox names and unquoted atom names (the latter is
+    what Courier-IMAP returns for simple ASCII names like `INBOX`, which is
+    what Tiscali's servers use). Returns (delimiter, raw_name) where
+    `delimiter` is "" for NIL, and `raw_name` is the decoded-from-syntax
+    mailbox name (still mutf-7 encoded).
+    """
+    line = line.lstrip()
+    if not line.startswith("("):
+        return None
+    # Skip past the balanced (flags) group.
+    depth = 0
+    close_idx = -1
+    for i, ch in enumerate(line):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                close_idx = i
+                break
+    if close_idx == -1:
+        return None
+    rest = line[close_idx + 1 :].lstrip()
+    delim_tok, rest = _parse_list_token(rest)
+    if delim_tok is None:
+        return None
+    rest = rest.lstrip()
+    name_tok, _ = _parse_list_token(rest)
+    if name_tok is None or name_tok == "":
+        return None
+    delimiter = "" if delim_tok == "NIL" else delim_tok
+    return delimiter, name_tok
+
+
 class ImapClient:
     """Read-only IMAP client. Wraps an imaplib.IMAP4_SSL or a fake."""
 
@@ -81,20 +150,26 @@ class ImapClient:
             if raw_line is None:
                 continue
             line = raw_line.decode("ascii", errors="replace")
-            # Format: (flags) "delimiter" "name"
-            parts = line.rsplit('"', 4)
-            if len(parts) < 5:
+            parsed = _parse_list_line(line)
+            if parsed is None:
                 continue
-            delimiter = parts[1]
-            raw_name = parts[3]
-            decoded = decode_mutf7(raw_name).replace(delimiter, "/")
+            delimiter, raw_name = parsed
+            # Normalize path: decode mutf-7, then map server delimiter to '/'.
+            # When delimiter is NIL (flat namespace) nothing to replace.
+            decoded = decode_mutf7(raw_name)
+            if delimiter:
+                decoded = decoded.replace(delimiter, "/")
             out.append(
                 DiscoveredFolder(path=decoded, delimiter=delimiter, raw_name=raw_name)
             )
         return out
 
     def examine_folder(self, mailbox: str) -> FolderState:
-        status, data = self._imap.examine(mailbox)
+        # imaplib.IMAP4 does not expose a standalone .examine() method; the
+        # read-only SELECT is done via select(mailbox, readonly=True). Calling
+        # a non-existent `.examine` silently broke sync on real servers while
+        # unit tests passed, because our FakeImap defined examine() itself.
+        status, data = self._imap.select(mailbox, readonly=True)
         if status != "OK":
             raise RuntimeError(f"IMAP EXAMINE {mailbox} failed: {status}")
         exists = int(data[0]) if data and data[0] else 0

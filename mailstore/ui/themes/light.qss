@@ -715,6 +715,20 @@ QTextBrowser:focus {
     border: 1px solid #3a6bc5;
 }
 
+/* ---------------------------------------------------------
+   Email body preview — keep white background so that the
+   email's own CSS/HTML styles are rendered faithfully.
+   --------------------------------------------------------- */
+
+QWebEngineView#emailBodyHtml {
+    background-color: #ffffff;
+}
+
+QTextBrowser#emailBodyText[htmlMode="true"] {
+    background-color: #ffffff;
+    color: #000000;
+}
+
 /* === Wizard header title === */
 QLabel#wizardHeaderTitle {
     color: white;

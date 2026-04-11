@@ -85,8 +85,15 @@ class ArchiveEmailPage(QWidget):
         self.profiles_table.setHorizontalHeaderLabels(_TABLE_HEADERS)
         header = self.profiles_table.horizontalHeader()
         if header is not None:
-            header.setStretchLastSection(True)
-            header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+            header.setStretchLastSection(False)
+            # Only the Email column stretches; others size to their content so
+            # the action-buttons column keeps enough room for its widgets.
+            header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+            header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+            header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+            header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+            header.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+            header.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
         self.profiles_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.profiles_table.cellDoubleClicked.connect(self._on_row_double_clicked)
         profiles_layout.addWidget(self.profiles_table)
@@ -143,6 +150,13 @@ class ArchiveEmailPage(QWidget):
 
             self.profiles_table.setCellWidget(row_idx, 5, cell_widget)
 
+        self.profiles_table.resizeRowsToContents()
+        # Make rows 50% taller so action buttons are fully legible.
+        for row_idx in range(self.profiles_table.rowCount()):
+            current_height = self.profiles_table.rowHeight(row_idx)
+            self.profiles_table.setRowHeight(row_idx, int(current_height * 1.5))
+        self.profiles_table.resizeColumnToContents(5)
+
     # ------------------------------------------------------------------
     # Slots
     # ------------------------------------------------------------------
@@ -178,7 +192,7 @@ class ArchiveEmailPage(QWidget):
             return
         try:
             password = self._credential_service.get_password(account_id)
-        except (KeyError, Exception):
+        except Exception:
             password = None
         try:
             provider = get_provider(account["provider_id"])

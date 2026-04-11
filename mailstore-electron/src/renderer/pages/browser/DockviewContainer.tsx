@@ -1,6 +1,6 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
-import { DockviewReact, themeAbyss } from 'dockview-react';
-import type { DockviewApi, DockviewReadyEvent, IDockviewPanelProps, SerializedDockview } from 'dockview-react';
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { DockviewReact, themeDark, themeLight } from 'dockview-react';
+import type { DockviewApi, DockviewReadyEvent, DockviewTheme, IDockviewPanelProps, SerializedDockview } from 'dockview-react';
 import { FoldersPanel } from './panels/FoldersPanel';
 import { MessagesPanel } from './panels/MessagesPanel';
 import { PreviewPanel } from './panels/PreviewPanel';
@@ -37,10 +37,31 @@ function loadSavedLayout(): unknown {
   }
 }
 
+function resolveDockviewTheme(attr: string | null): DockviewTheme {
+  return attr === 'light' ? themeLight : themeDark;
+}
+
 export const DockviewContainer = forwardRef<DockviewContainerHandle>((_props, ref) => {
   const apiRef = useRef<DockviewApi | null>(null);
   const saveTimer = useRef<number | null>(null);
   const layoutSubRef = useRef<{ dispose: () => void } | null>(null);
+  const [theme, setTheme] = useState<DockviewTheme>(() =>
+    resolveDockviewTheme(
+      typeof document !== 'undefined'
+        ? document.documentElement.getAttribute('data-theme')
+        : null,
+    ),
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const root = document.documentElement;
+    const sync = () => setTheme(resolveDockviewTheme(root.getAttribute('data-theme')));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => observer.disconnect();
+  }, []);
 
   const scheduleSave = () => {
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
@@ -67,6 +88,10 @@ export const DockviewContainer = forwardRef<DockviewContainerHandle>((_props, re
     }
     layoutSubRef.current = event.api.onDidLayoutChange(scheduleSave);
   };
+
+  useEffect(() => {
+    apiRef.current?.updateOptions({ theme });
+  }, [theme]);
 
   useEffect(() => () => {
     layoutSubRef.current?.dispose();
@@ -101,7 +126,7 @@ export const DockviewContainer = forwardRef<DockviewContainerHandle>((_props, re
     <DockviewReact
       components={components as unknown as Record<string, React.FunctionComponent<IDockviewPanelProps>>}
       onReady={handleReady}
-      theme={themeAbyss}
+      theme={theme}
     />
   );
 });

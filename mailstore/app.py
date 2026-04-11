@@ -54,4 +54,8 @@ def main() -> int:
     window.set_theme_manager(theme_mgr)
 
     window.show()
-    return app.exec()
+    code = app.exec()
+    # Ensure all resources are released and the process exits cleanly.
+    if window.current_archive is not None:
+        window.current_archive.close()
+    sys.exit(code)

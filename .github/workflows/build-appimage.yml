@@ -1,0 +1,77 @@
+name: Build AppImage
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mailstore-electron/**'
+      - '.github/workflows/build-appimage.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-appimage
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: mailstore-electron
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: mailstore-electron/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build (main + renderer)
+        run: npm run build
+
+      - name: Package AppImage
+        run: npm run package
+
+      - name: Rename AppImage to stable filename
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(release/*.AppImage)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No AppImage produced in release/" >&2
+            exit 1
+          fi
+          if [ ${#files[@]} -gt 1 ]; then
+            echo "Expected exactly one AppImage, got: ${files[*]}" >&2
+            exit 1
+          fi
+          mv "${files[0]}" release/MailStoreLinux-latest-x86_64.AppImage
+          ls -la release/MailStoreLinux-latest-x86_64.AppImage
+
+      - name: Publish to 'latest' release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: "Latest build (main)"
+          body: |
+            Automated rolling build from `main`.
+
+            - Commit: ${{ github.sha }}
+            - Built: ${{ github.event.head_commit.timestamp }}
+            - Workflow: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            Always contains the most recent `main` build. For stable tagged releases (if any), see the Releases list.
+          # NOTE: repo-relative path. `defaults.run.working-directory` applies to
+          # `run:` steps but NOT to action inputs, so we need the full prefix here.
+          files: mailstore-electron/release/MailStoreLinux-latest-x86_64.AppImage
+          prerelease: true
+          make_latest: 'false'

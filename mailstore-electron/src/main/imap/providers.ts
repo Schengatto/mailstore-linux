@@ -4,7 +4,7 @@ export const PROVIDERS: Provider[] = [
   {
     id: 'tiscali',
     displayName: 'Tiscali',
-    imapHost: 'imapmail.tiscali.it',
+    imapHost: 'imap.tiscali.it',
     imapPort: 993,
     useSsl: true,
     authType: 'password',

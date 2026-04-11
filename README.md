@@ -1,28 +1,62 @@
 # MailStore Linux
 
-Portable, USB-runnable MailStore-Home-style email archiver for Linux Mint.
+Portable, USB-runnable MailStore-Home-style email archiver for Linux.
 
-**Status:** Phase 1 (MVP) - see [`docs/superpowers/specs/2026-04-08-mailstore-linux-phase1-design.md`](docs/superpowers/specs/2026-04-08-mailstore-linux-phase1-design.md).
+Two parallel implementations live in this repo:
 
-## What it does
+- **`mailstore-electron/`** — current desktop app (TypeScript + Electron + React).
+- **`mailstore/`** — original prototype (Python + PyQt6), still used as a reference and for the AppImage packaging pipeline.
 
-- Connects read-only to IMAP accounts (Tiscali, Libero, Virgilio, Alice/TIM, Outlook.com, Yahoo, Gmail with App Password, generic IMAP)
-- Mirrors all messages into a deduplicated, full-text-searchable local archive
-- Stores everything in a single relocatable `data/` folder next to the AppImage
+Both share the same goal: connect read-only to IMAP accounts and mirror every message into a deduplicated, full-text-searchable local archive stored in a single relocatable `data/` folder next to the executable.
+
+## Features
+
+- Read-only IMAP sync (Tiscali, Libero, Virgilio, Alice/TIM, Outlook.com, Yahoo, Gmail with App Password, generic IMAP)
+- Deduplicated local archive with full-text search
+- Portable `data/` folder — move the AppImage and its data wherever you want (USB stick, external drive, cloud folder)
 - Optional master password: credentials stored in plaintext by default, can be encrypted with Argon2id + XChaCha20-Poly1305
-- Italian-first GUI (PyQt6)
+- Attachment save to disk
+- Italian-first UI
 
 ## For users
 
-See [`GUIDA.md`](GUIDA.md) for the user guide (Italian).
+See [`mailstore/resources/GUIDA.md`](mailstore/resources/GUIDA.md) for the user guide (Italian).
 
-## For developers
+## Electron app (current)
 
 ### Setup
 
 ```bash
-git clone <repo>
-cd mailstore-linux
+cd mailstore-electron
+npm install
+```
+
+### Run (dev)
+
+```bash
+npm run dev          # Vite renderer dev server
+npm start            # Electron main process
+```
+
+### Test
+
+```bash
+npm test             # Vitest unit + integration tests
+npm run lint
+```
+
+### Build
+
+```bash
+npm run build        # compile main + renderer
+npm run package      # produce distributable via electron-builder
+```
+
+## Python prototype
+
+### Setup
+
+```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -e .[dev]
@@ -65,9 +99,9 @@ pylupdate6 mailstore/**/*.py -ts mailstore/ui/translations/it.ts
 lrelease mailstore/ui/translations/it.ts
 ```
 
-## Architecture
+## Architecture (Python prototype)
 
-Five strict-boundary modules - see [`docs/superpowers/specs/2026-04-08-mailstore-linux-phase1-design.md`](docs/superpowers/specs/2026-04-08-mailstore-linux-phase1-design.md) section 4.
+Five strict-boundary modules — see [`docs/superpowers/specs/2026-04-08-mailstore-linux-phase1-design.md`](docs/superpowers/specs/2026-04-08-mailstore-linux-phase1-design.md) section 4.
 
 ```
 ui/  ->  services/  ->  imap/, storage/, search/
@@ -77,6 +111,18 @@ ui/  ->  services/  ->  imap/, storage/, search/
 ```
 
 Boundaries are enforced by `tests/test_import_boundaries.py` which AST-checks every `.py` for forbidden imports.
+
+## Repository layout
+
+```
+mailstore-linux/
+├── mailstore-electron/   # Electron + React + TypeScript app (current)
+├── mailstore/            # Python + PyQt6 prototype
+├── tests/                # Python test suite
+├── packaging/appimage/   # AppImage build scripts
+├── scripts/              # Dev + diagnostic scripts
+└── docs/superpowers/     # Design specs and implementation plans
+```
 
 ## License
 

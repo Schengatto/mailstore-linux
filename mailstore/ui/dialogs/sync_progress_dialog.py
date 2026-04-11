@@ -114,6 +114,8 @@ class SyncProgressDialog(QDialog):
         layout.addWidget(self.bar)
         layout.addWidget(self.button_box)
 
+        self._fatal_error: str | None = None
+
         self.thread = QThread(self)
         self.worker = _SyncWorker(archive, credential_service, account_ids)
         self.worker.moveToThread(self.thread)
@@ -135,16 +137,29 @@ class SyncProgressDialog(QDialog):
         self.label.setText(self.tr("Account completato: {n}").format(n=name))
 
     def _on_error(self, msg: str) -> None:
+        # Record a fatal (unexpected) error so _on_finished can surface it.
+        # We cannot just setText() here because the worker still emits
+        # finished() right after, which would otherwise overwrite our label.
+        self._fatal_error = msg
         self.label.setText(self.tr("Errore: {m}").format(m=msg))
 
     def _on_finished(self, added: int, placements: int, errors: list[str]) -> None:
         self.thread.quit()
         self.thread.wait()
-        msg = self.tr(
-            "Sincronizzazione completata.\nNuovi messaggi: {a}\nPlacements: {p}"
-        ).format(a=added, p=placements)
+        if self._fatal_error is not None:
+            msg = self.tr(
+                "Sincronizzazione interrotta da un errore:\n{e}"
+            ).format(e=self._fatal_error)
+        else:
+            msg = self.tr(
+                "Sincronizzazione completata.\nNuovi messaggi: {a}\nPlacements: {p}"
+            ).format(a=added, p=placements)
         if errors:
-            msg += "\n\n" + self.tr("Errori:") + "\n" + "\n".join(errors[:10])
+            msg += "\n\n" + self.tr("Errori per cartella:") + "\n" + "\n".join(
+                errors[:10]
+            )
+            if len(errors) > 10:
+                msg += "\n" + self.tr("...e altri {n}").format(n=len(errors) - 10)
         self.label.setText(msg)
         self.button_box.clear()
         self.button_box.addButton(QDialogButtonBox.StandardButton.Close)

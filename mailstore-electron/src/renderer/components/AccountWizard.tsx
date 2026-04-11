@@ -11,6 +11,8 @@ interface Props {
 
 export function AccountWizard({ provider, editAccountId, onClose, onSaved }: Props): React.ReactElement {
   const [displayName, setDisplayName] = useState(provider.displayName);
+  // Pre-fill with provider preset but keep the field fully editable so the
+  // user can override it (e.g. when the preset is wrong for their account).
   const [host, setHost] = useState(provider.imapHost ?? '');
   const [port, setPort] = useState(provider.imapPort);
   const [useSsl, setUseSsl] = useState(provider.useSsl);
@@ -41,7 +43,7 @@ export function AccountWizard({ provider, editAccountId, onClose, onSaved }: Pro
       if (editAccountId) {
         await updateAccount(editAccountId, { displayName, host, port, useSsl, username });
       } else {
-        await createAccount({ providerId: provider.id, displayName, host: provider.imapHost ?? host, port, useSsl, username, password });
+        await createAccount({ providerId: provider.id, displayName, host, port, useSsl, username, password });
       }
       onSaved();
     } catch (err: unknown) { setError(String(err)); }
@@ -60,12 +62,31 @@ export function AccountWizard({ provider, editAccountId, onClose, onSaved }: Pro
             <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Nome visualizzato</span>
             <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} style={inputStyle} />
           </label>
-          {!provider.imapHost && (
-            <label style={{ display: 'block', marginBottom: 12 }}>
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Server IMAP</span>
-              <input value={host} onChange={(e) => setHost(e.target.value)} required style={inputStyle} />
+          <label style={{ display: 'block', marginBottom: 12 }}>
+            <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Server IMAP</span>
+            <input
+              value={host}
+              onChange={(e) => setHost(e.target.value)}
+              required
+              style={inputStyle}
+            />
+          </label>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+            <label style={{ flex: 1 }}>
+              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Porta</span>
+              <input
+                type="number"
+                value={port}
+                onChange={(e) => setPort(Number(e.target.value))}
+                required
+                style={inputStyle}
+              />
             </label>
-          )}
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, paddingTop: 18 }}>
+              <input type="checkbox" checked={useSsl} onChange={(e) => setUseSsl(e.target.checked)} />
+              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>SSL/TLS</span>
+            </label>
+          </div>
           <label style={{ display: 'block', marginBottom: 12 }}>
             <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{provider.authType === 'app_password' ? 'Email' : 'Username'}</span>
             <input value={username} onChange={(e) => setUsername(e.target.value)} required style={inputStyle} />

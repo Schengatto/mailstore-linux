@@ -212,6 +212,48 @@ export class Database {
     this.conn.prepare('UPDATE folders SET uidvalidity = ?, uidnext = ? WHERE id = ?').run(uidvalidity, uidnext, folderId);
   }
 
+  renameFolder(folderId: number, newPath: string): void {
+    const folder = this.getFolder(folderId);
+    if (!folder) return;
+    if (folder.path === newPath) return;
+    const conflict = this.conn.prepare(
+      'SELECT id FROM folders WHERE account_id = ? AND path = ? AND id != ?',
+    ).get(folder.account_id, newPath, folderId);
+    if (conflict) throw new Error(`Una cartella con il percorso "${newPath}" esiste già`);
+    const descendants = this.conn.prepare(
+      'SELECT id, path FROM folders WHERE account_id = ? AND path LIKE ?',
+    ).all(folder.account_id, `${folder.path}/%`) as Array<{ id: number; path: string }>;
+    this.begin();
+    try {
+      this.conn.prepare('UPDATE folders SET path = ? WHERE id = ?').run(newPath, folderId);
+      for (const d of descendants) {
+        const rest = d.path.substring(folder.path.length);
+        this.conn.prepare('UPDATE folders SET path = ? WHERE id = ?').run(newPath + rest, d.id);
+      }
+      this.commit();
+    } catch (err) {
+      this.rollback();
+      throw err;
+    }
+  }
+
+  deleteFolder(folderId: number): Array<{ contentHash: string; blobPath: string }> {
+    const folder = this.getFolder(folderId);
+    if (!folder) return [];
+    const deleted = this.deleteMessagesInFolder(folderId, true);
+    this.begin();
+    try {
+      this.conn.prepare(
+        'DELETE FROM folders WHERE account_id = ? AND (id = ? OR path LIKE ?)',
+      ).run(folder.account_id, folderId, `${folder.path}/%`);
+      this.commit();
+    } catch (err) {
+      this.rollback();
+      throw err;
+    }
+    return deleted;
+  }
+
   // ─── Messages ───
 
   insertMessageIfNew(

@@ -26,6 +26,9 @@ class FakeFolder:
     delimiter: str = "/"
     uidvalidity: int = 1
     messages: list[FakeMessage] = field(default_factory=list)
+    # If True, LIST emits this name as an unquoted atom (Courier-IMAP style,
+    # used by Tiscali). Otherwise it is emitted as a quoted string.
+    quote_name: bool = True
 
     @property
     def uidnext(self) -> int:
@@ -59,15 +62,25 @@ class FakeImap:
 
     def list(self, directory: str = '""', pattern: str = "*") -> tuple[str, list[bytes]]:
         self.commands.append(f"LIST {directory} {pattern}")
-        out = [
-            f'(\\HasNoChildren) "{f.delimiter}" "{name}"'.encode("ascii")
-            for name, f in self.folders.items()
-        ]
+        out: list[bytes] = []
+        for name, f in self.folders.items():
+            rendered_name = f'"{name}"' if f.quote_name else name
+            out.append(
+                f'(\\HasNoChildren) "{f.delimiter}" {rendered_name}'.encode("ascii")
+            )
         return "OK", out
 
     # ----- folder selection (read-only) -----
 
-    def examine(self, mailbox: str) -> tuple[str, list[bytes]]:
+    def select(
+        self, mailbox: str = "INBOX", readonly: bool = False
+    ) -> tuple[str, list[bytes]]:
+        # Mirrors imaplib.IMAP4.select: when readonly=True it issues EXAMINE,
+        # otherwise SELECT. Our production client always passes readonly=True
+        # (we never mutate the server), and we assert that here so a future
+        # regression that tries to open a folder writable fails loudly in
+        # tests instead of silently being accepted.
+        assert readonly, "MailStore only opens mailboxes read-only"
         self.commands.append(f"EXAMINE {mailbox}")
         if mailbox not in self.folders:
             return "NO", [f"{mailbox} not found".encode("ascii")]

@@ -56,3 +56,6 @@ body {
 .btn-primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
 .btn-primary:hover { background: var(--accent-hover); }
 .btn-danger { background: var(--danger); border-color: var(--danger); color: #ffffff; }
+
+/* Browser page dockview: tabs are not closable, only movable/resizable. */
+.browser-dock .dv-default-tab .dv-default-tab-action { display: none !important; }

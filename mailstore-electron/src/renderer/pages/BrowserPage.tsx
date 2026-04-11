@@ -8,7 +8,7 @@ export function BrowserPage(): React.ReactElement {
 
   return (
     <BrowserProvider>
-      <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 48px)' }}>
+      <div className="browser-dock" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 48px)' }}>
         <div style={{ padding: '4px 8px', borderBottom: '1px solid var(--border)' }}>
           <ViewMenu dockRef={dockRef} />
         </div>

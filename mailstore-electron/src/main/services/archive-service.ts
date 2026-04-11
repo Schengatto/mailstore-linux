@@ -52,6 +52,21 @@ export class ArchiveService {
     return this.makeArchive(name, root, db, blobs);
   }
 
+  openOrCreate(name: string): Archive {
+    this.validateName(name);
+    const root = path.join(this.archivesDir, name);
+    const catalogPath = path.join(root, 'catalog.db');
+    if (fs.existsSync(catalogPath)) {
+      return this.open(name);
+    }
+    if (!fs.existsSync(root)) {
+      fs.mkdirSync(root, { recursive: true });
+    }
+    const db = Database.open(catalogPath);
+    const blobs = new BlobStore(root);
+    return this.makeArchive(name, root, db, blobs);
+  }
+
   list(): Archive[] {
     if (!fs.existsSync(this.archivesDir)) return [];
     return fs.readdirSync(this.archivesDir)

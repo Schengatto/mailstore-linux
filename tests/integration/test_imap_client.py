@@ -50,6 +50,24 @@ def test_list_folders(folders):
     assert set(names) == {"INBOX", "Sent"}
 
 
+def test_list_folders_handles_unquoted_atom_names():
+    # Some IMAP servers (notably Courier-IMAP) return simple ASCII mailbox
+    # names as unquoted atoms: '(\HasNoChildren) "." INBOX'. The parser must
+    # accept both quoted and atom forms.
+    fake = FakeImap(
+        {
+            "INBOX": FakeFolder("INBOX", delimiter=".", quote_name=False),
+            "INBOX.Sent": FakeFolder("INBOX.Sent", delimiter=".", quote_name=True),
+        }
+    )
+    client = ImapClient.from_existing(fake)
+    client.login("u", "p")
+    discovered = client.list_folders()
+    names = {f.path for f in discovered}
+    assert "INBOX" in names
+    assert "INBOX/Sent" in names
+
+
 def test_examine_returns_uid_state(folders):
     fake = FakeImap(folders)
     client = ImapClient.from_existing(fake)
@@ -58,6 +76,38 @@ def test_examine_returns_uid_state(folders):
     assert state.uidvalidity == 42
     assert state.uidnext == 3
     assert state.exists == 2
+
+
+def test_client_only_calls_methods_that_exist_on_real_imaplib():
+    # Regression guard: for months examine_folder() called
+    # `self._imap.examine(mailbox)`, which does not exist on imaplib.IMAP4
+    # (the real API is `select(mailbox, readonly=True)`). Unit tests passed
+    # only because FakeImap provided its own .examine(). We drive the client
+    # against a mock speced to imaplib.IMAP4 so any method that does not
+    # exist on the real class blows up loudly.
+    import imaplib
+    from unittest.mock import create_autospec
+
+    mock = create_autospec(imaplib.IMAP4, instance=True)
+    mock.login.return_value = ("OK", [b"logged in"])
+    mock.list.return_value = ("OK", [b'(\\HasNoChildren) "/" "INBOX"'])
+    mock.select.return_value = ("OK", [b"3"])
+    mock.response.side_effect = lambda code: {
+        "UIDVALIDITY": ("OK", [b"11"]),
+        "UIDNEXT": ("OK", [b"4"]),
+    }[code]
+
+    client = ImapClient.from_existing(mock)
+    client.login("u", "p")
+    folders = client.list_folders()
+    assert [f.path for f in folders] == ["INBOX"]
+    state = client.examine_folder("INBOX")
+    assert state.exists == 3
+    assert state.uidvalidity == 11
+    assert state.uidnext == 4
+    # Verify it used the canonical read-only SELECT, not a non-existent
+    # .examine() method.
+    mock.select.assert_called_once_with("INBOX", readonly=True)
 
 
 def test_search_uids_returns_all(folders):

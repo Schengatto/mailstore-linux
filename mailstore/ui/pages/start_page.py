@@ -63,6 +63,9 @@ class StartPage(QWidget):
         self.admin_button = _make_tile(
             self.tr("Strumenti"), icon(QStyle.StandardPixmap.SP_ComputerIcon)
         )
+        self.guida_button = _make_tile(
+            self.tr("Guida"), icon(QStyle.StandardPixmap.SP_DialogHelpButton)
+        )
         self.about_button = _make_tile(
             self.tr("Informazioni"), icon(QStyle.StandardPixmap.SP_MessageBoxInformation)
         )
@@ -70,12 +73,14 @@ class StartPage(QWidget):
         self.archive_button.clicked.connect(lambda: self.navigate_to.emit("archive_email"))
         self.search_button.clicked.connect(lambda: self.navigate_to.emit("search"))
         self.admin_button.clicked.connect(lambda: self.navigate_to.emit("admin"))
+        self.guida_button.clicked.connect(lambda: self.navigate_to.emit("guida"))
         self.about_button.clicked.connect(lambda: self.navigate_to.emit("about"))
 
         grid.addWidget(self.archive_button, 0, 0)
         grid.addWidget(self.search_button, 0, 1)
         grid.addWidget(self.admin_button, 1, 0)
-        grid.addWidget(self.about_button, 1, 1)
+        grid.addWidget(self.guida_button, 1, 1)
+        grid.addWidget(self.about_button, 2, 0)
         return box
 
     def _build_dashboard(self) -> QWidget:

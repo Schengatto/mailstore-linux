@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import React from 'react';
-import { render } from '@testing-library/react';
+import { render, act } from '@testing-library/react';
 
 // Mock dockview-react: capture onReady so the test can drive the API.
 const capturedOnReady: { fn: ((e: any) => void) | null } = { fn: null };
+const capturedTheme: { value: unknown } = { value: null };
 const mockApi = {
   fromJSON: vi.fn(),
   toJSON: vi.fn(() => ({ mock: true, ts: Date.now() })),
@@ -18,9 +19,10 @@ const mockApi = {
 vi.mock('dockview-react', () => ({
   DockviewReact: (props: any) => {
     capturedOnReady.fn = props.onReady;
+    capturedTheme.value = props.theme;
     return <div data-testid="dockview-mock" />;
   },
-  themeAbyss: 'themeAbyss',
+  themeDark: 'themeDark',
   themeLight: 'themeLight',
   Orientation: { HORIZONTAL: 'HORIZONTAL', VERTICAL: 'VERTICAL' },
 }));
@@ -32,6 +34,8 @@ describe('DockviewContainer', () => {
   beforeEach(() => {
     localStorage.clear();
     capturedOnReady.fn = null;
+    capturedTheme.value = null;
+    document.documentElement.removeAttribute('data-theme');
     mockApi.fromJSON.mockClear();
     mockApi.toJSON.mockClear();
     mockApi.onDidLayoutChange.mockClear();
@@ -99,6 +103,31 @@ describe('DockviewContainer', () => {
 
     expect(localStorage.getItem(LAYOUT_STORAGE_KEY)).toBeNull();
     expect(mockApi.fromJSON).toHaveBeenCalledWith(DEFAULT_LAYOUT);
+  });
+
+  it('uses themeLight when document data-theme is "light"', () => {
+    document.documentElement.setAttribute('data-theme', 'light');
+    render(<DockviewContainer />);
+    expect(capturedTheme.value).toBe('themeLight');
+  });
+
+  it('uses themeDark when document data-theme is "dark"', () => {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    render(<DockviewContainer />);
+    expect(capturedTheme.value).toBe('themeDark');
+  });
+
+  it('reacts to data-theme attribute changes on <html>', async () => {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    render(<DockviewContainer />);
+    expect(capturedTheme.value).toBe('themeDark');
+
+    await act(async () => {
+      document.documentElement.setAttribute('data-theme', 'light');
+      // MutationObserver fires asynchronously; wait a microtask.
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(capturedTheme.value).toBe('themeLight');
   });
 
   it('togglePanel closes existing panel and opens missing panel', () => {
