@@ -41,7 +41,7 @@ jobs:
       - name: Package AppImage
         run: npm run package
 
-      - name: Rename AppImage to stable filename
+      - name: Repack AppImage with FUSE-less runtime
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -50,12 +50,22 @@ jobs:
             echo "No AppImage produced in release/" >&2
             exit 1
           fi
-          if [ ${#files[@]} -gt 1 ]; then
-            echo "Expected exactly one AppImage, got: ${files[*]}" >&2
-            exit 1
-          fi
-          mv "${files[0]}" release/MailStoreLinux-latest-x86_64.AppImage
-          ls -la release/MailStoreLinux-latest-x86_64.AppImage
+          SRC="${files[0]}"
+
+          # Download appimagetool (continuous release with static squashfuse runtime)
+          curl -sL "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage" \
+            -o /tmp/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool-x86_64.AppImage
+
+          # Extract original AppImage and repack with fuseless runtime
+          EXTRACT_DIR="$(mktemp -d)"
+          cd "$EXTRACT_DIR"
+          "$GITHUB_WORKSPACE/mailstore-electron/$SRC" --appimage-extract >/dev/null
+          ARCH=x86_64 /tmp/appimagetool-x86_64.AppImage --appimage-extract-and-run squashfs-root \
+            "$GITHUB_WORKSPACE/mailstore-electron/release/MailStoreLinux-latest-x86_64.AppImage" 2>&1 | tail -5
+          rm -f "$GITHUB_WORKSPACE/mailstore-electron/$SRC"
+          rm -rf "$EXTRACT_DIR"
+          ls -la "$GITHUB_WORKSPACE/mailstore-electron/release/MailStoreLinux-latest-x86_64.AppImage"
 
       - name: Publish to 'latest' release
         uses: softprops/action-gh-release@v2
