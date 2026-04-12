@@ -14,6 +14,7 @@ export function FoldersPanel(): React.ReactElement {
   const handleEmptyFolder = async (folderId: number) => {
     await deleteFolderContents(folderId);
     ctx.bumpFoldersRefresh();
+    ctx.bumpMessagesRefresh();
   };
 
   const handleDeleteFolder = async (folderId: number) => {
