@@ -1,5 +1,6 @@
 import BetterSqlite3 from 'better-sqlite3';
 import type { Database as SqliteDb } from 'better-sqlite3';
+import type { FtsIndex } from './fts-index';
 
 const MIGRATIONS: string[] = [
   // Migration 1: base schema
@@ -86,6 +87,7 @@ const MIGRATIONS: string[] = [
 
 export class Database {
   readonly conn: SqliteDb;
+  fts: FtsIndex | null = null;
 
   private constructor(conn: SqliteDb) {
     this.conn = conn;
@@ -321,7 +323,7 @@ export class Database {
 
     this.begin();
     try {
-      this.conn.prepare('DELETE FROM messages_fts WHERE rowid = ?').run(msg.id);
+      this.fts?.remove(msg.id);
       this.conn.prepare('DELETE FROM message_placements WHERE message_id = ?').run(msg.id);
       this.conn.prepare('DELETE FROM messages WHERE id = ?').run(msg.id);
       const now = Math.floor(Date.now() / 1000);
@@ -367,7 +369,7 @@ export class Database {
     try {
       const now = Math.floor(Date.now() / 1000);
       for (const msg of messages) {
-        this.conn.prepare('DELETE FROM messages_fts WHERE rowid = ?').run(msg.id);
+        this.fts?.remove(msg.id);
         this.conn.prepare('DELETE FROM message_placements WHERE message_id = ?').run(msg.id);
         this.conn.prepare('DELETE FROM messages WHERE id = ?').run(msg.id);
         this.conn.prepare(

@@ -22,6 +22,7 @@ export function registerIpcHandlers(
 ): void {
   const { db, blobs } = archive;
   const fts = new FtsIndex(db.conn);
+  db.fts = fts;
 
   // ─── Providers ───
   ipcMain.handle('providers:list', () => PROVIDERS);
@@ -173,7 +174,8 @@ export function registerIpcHandlers(
   });
   ipcMain.handle('archive:vacuum', () => { db.conn.exec('VACUUM'); });
   ipcMain.handle('archive:rebuild-fts', () => {
-    db.conn.exec('DELETE FROM messages_fts');
+    db.conn.exec("INSERT INTO messages_fts(messages_fts) VALUES('delete-all')");
+    db.conn.exec('DELETE FROM messages_fts_shadow');
     const messages = db.conn.prepare('SELECT id, subject, from_addr FROM messages').all() as Array<{ id: number; subject: string; from_addr: string }>;
     for (const msg of messages) { fts.index(msg.id, msg.subject, msg.from_addr, '', null); }
   });
