@@ -42,6 +42,7 @@ export function FoldersPanel(): React.ReactElement {
       onDeleteFolder={handleDeleteFolder}
       onRenameFolder={handleRenameFolder}
       refreshToken={ctx.foldersRefreshToken}
+      messagesRefreshToken={ctx.messagesRefreshToken}
     />
   );
 }

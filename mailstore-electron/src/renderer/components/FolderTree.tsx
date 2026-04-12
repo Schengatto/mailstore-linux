@@ -10,6 +10,7 @@ interface Props {
   onDeleteFolder?: (folderId: number) => void;
   onRenameFolder?: (folderId: number, newPath: string) => void;
   refreshToken?: number;
+  messagesRefreshToken?: number;
 }
 
 interface MenuState {
@@ -19,12 +20,37 @@ interface MenuState {
   folderPath: string;
 }
 
-function AccountNode({ account, selectedFolderId, onSelectFolder, onContextMenu, refreshToken }: {
+function FolderNode({ folder, selected, onSelect, onContextMenu, messagesRefreshToken }: {
+  folder: Folder;
+  selected: boolean;
+  onSelect: () => void;
+  onContextMenu: (e: React.MouseEvent) => void;
+  messagesRefreshToken?: number;
+}) {
+  const { data: count, refetch } = useIpc<number>('folders:count-messages', folder.id, false);
+  useEffect(() => { refetch(); }, [messagesRefreshToken, refetch]);
+  return (
+    <div onClick={onSelect}
+      onContextMenu={onContextMenu}
+      style={{ padding: '3px 8px 3px 24px', cursor: 'pointer', fontSize: 13,
+        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+        background: selected ? 'var(--bg-selected)' : 'transparent',
+        whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{folder.path}</span>
+      {count != null && count > 0 && (
+        <span style={{ marginLeft: 8, fontSize: 11, opacity: 0.7, flexShrink: 0 }}>{count}</span>
+      )}
+    </div>
+  );
+}
+
+function AccountNode({ account, selectedFolderId, onSelectFolder, onContextMenu, refreshToken, messagesRefreshToken }: {
   account: any;
   selectedFolderId: number | null;
   onSelectFolder: (folderId: number) => void;
   onContextMenu: (e: React.MouseEvent, folder: any) => void;
   refreshToken?: number;
+  messagesRefreshToken?: number;
 }) {
   const { data: folders, refetch } = useIpc<Folder[]>('folders:list', account.id);
   useEffect(() => { refetch(); }, [refreshToken, refetch]);
@@ -32,13 +58,10 @@ function AccountNode({ account, selectedFolderId, onSelectFolder, onContextMenu,
     <div>
       <div style={{ padding: '4px 8px', fontWeight: 600, fontSize: 13 }}>{account.display_name || account.username}</div>
       {(folders ?? []).map((f: any) => (
-        <div key={f.id} onClick={() => onSelectFolder(f.id)}
+        <FolderNode key={f.id} folder={f} selected={f.id === selectedFolderId}
+          onSelect={() => onSelectFolder(f.id)}
           onContextMenu={(e) => onContextMenu(e, f)}
-          style={{ padding: '3px 8px 3px 24px', cursor: 'pointer', fontSize: 13,
-            background: f.id === selectedFolderId ? 'var(--bg-selected)' : 'transparent',
-            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {f.path}
-        </div>
+          messagesRefreshToken={messagesRefreshToken} />
       ))}
     </div>
   );
@@ -46,7 +69,7 @@ function AccountNode({ account, selectedFolderId, onSelectFolder, onContextMenu,
 
 export function FolderTree({
   accounts, selectedFolderId, onSelectFolder,
-  onDeleteFolderContents, onDeleteFolder, onRenameFolder, refreshToken,
+  onDeleteFolderContents, onDeleteFolder, onRenameFolder, refreshToken, messagesRefreshToken,
 }: Props): React.ReactElement {
   const [menu, setMenu] = useState<MenuState | null>(null);
 
@@ -101,17 +124,17 @@ export function FolderTree({
       {accounts.map((a: any) => (
         <AccountNode key={a.id} account={a} selectedFolderId={selectedFolderId}
           onSelectFolder={onSelectFolder} onContextMenu={handleContextMenu}
-          refreshToken={refreshToken} />
+          refreshToken={refreshToken} messagesRefreshToken={messagesRefreshToken} />
       ))}
       {menu && (
         <div
           onClick={(e) => e.stopPropagation()}
           style={{
             position: 'fixed', top: menu.y, left: menu.x, zIndex: 1000,
-            background: 'var(--bg-elevated, #2a2a2a)',
+            background: 'var(--bg-tertiary)',
             border: '1px solid var(--border)',
             borderRadius: 4,
-            boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
+            boxShadow: '0 4px 12px var(--shadow)',
             minWidth: 180,
             padding: '4px 0',
             fontSize: 13,
@@ -136,8 +159,8 @@ function MenuItem({ label, onClick, danger }: { label: string; onClick: () => vo
       style={{
         padding: '6px 14px',
         cursor: 'pointer',
-        color: danger ? 'var(--danger, #e55)' : 'var(--text)',
-        background: hover ? 'var(--bg-hover, rgba(255,255,255,0.08))' : 'transparent',
+        color: danger ? 'var(--danger)' : 'var(--text-primary)',
+        background: hover ? 'var(--bg-hover)' : 'transparent',
       }}
     >
       {label}
