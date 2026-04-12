@@ -13,6 +13,16 @@ import type { PreviewWindowManager } from './windows/preview-window-manager';
 
 let activeSyncService: SyncService | null = null;
 
+function sendError(win: BrowserWindow, channel: string, err: unknown): void {
+  if (win.isDestroyed()) return;
+  win.webContents.send('error:show', {
+    channel,
+    message: err instanceof Error ? err.message : String(err),
+    stack: err instanceof Error ? err.stack : undefined,
+    timestamp: Date.now(),
+  });
+}
+
 export function registerIpcHandlers(
   archive: Archive,
   credentials: CredentialService,
@@ -24,16 +34,28 @@ export function registerIpcHandlers(
   const fts = new FtsIndex(db.conn);
   db.fts = fts;
 
+  const _origHandle = ipcMain.handle.bind(ipcMain);
+  const handle: typeof ipcMain.handle = (channel, listener) => {
+    _origHandle(channel, async (event, ...args) => {
+      try {
+        return await listener(event, ...args);
+      } catch (err) {
+        sendError(mainWindow, channel, err);
+        throw err;
+      }
+    });
+  };
+
   // ─── Providers ───
-  ipcMain.handle('providers:list', () => PROVIDERS);
-  ipcMain.handle('providers:get', (_e, providerId: string) => {
+  handle('providers:list', () => PROVIDERS);
+  handle('providers:get', (_e, providerId: string) => {
     try { return getProvider(providerId); } catch { return null; }
   });
 
   // ─── Accounts ───
-  ipcMain.handle('accounts:list', () => db.listAccounts());
-  ipcMain.handle('accounts:get', (_e, accountId: number) => db.getAccount(accountId));
-  ipcMain.handle('accounts:create', (_e, data: {
+  handle('accounts:list', () => db.listAccounts());
+  handle('accounts:get', (_e, accountId: number) => db.getAccount(accountId));
+  handle('accounts:create', (_e, data: {
     providerId: string; displayName: string; host: string;
     port: number; useSsl: boolean; username: string; password: string;
   }) => {
@@ -45,34 +67,34 @@ export function registerIpcHandlers(
     credentials.setPassword(id, data.username, data.password);
     return id;
   });
-  ipcMain.handle('accounts:update', (_e, accountId: number, data: {
+  handle('accounts:update', (_e, accountId: number, data: {
     displayName: string; host: string; port: number; useSsl: boolean; username: string;
   }) => {
     db.updateAccount(accountId, data.displayName, data.host, data.port, data.useSsl, data.username);
   });
-  ipcMain.handle('accounts:delete', (_e, accountId: number) => {
+  handle('accounts:delete', (_e, accountId: number) => {
     db.deleteAccount(accountId);
     credentials.removePassword(accountId);
   });
 
   // ─── Folders ───
-  ipcMain.handle('folders:list', (_e, accountId: number) => db.listFolders(accountId));
-  ipcMain.handle('folders:count-messages', (_e, folderId: number, recursive: boolean) =>
+  handle('folders:list', (_e, accountId: number) => db.listFolders(accountId));
+  handle('folders:count-messages', (_e, folderId: number, recursive: boolean) =>
     db.countMessagesInFolder(folderId, recursive),
   );
-  ipcMain.handle('folders:rename', (_e, folderId: number, newPath: string) => {
+  handle('folders:rename', (_e, folderId: number, newPath: string) => {
     db.renameFolder(folderId, newPath);
   });
-  ipcMain.handle('folders:delete', (_e, folderId: number) => {
+  handle('folders:delete', (_e, folderId: number) => {
     const deleted = db.deleteFolder(folderId);
     for (const { blobPath } of deleted) { blobs.delete(blobPath); }
     return deleted.length;
   });
 
   // ─── Messages ───
-  ipcMain.handle('messages:list-by-folder', (_e, folderId: number) => db.listPlacementsForFolder(folderId));
-  ipcMain.handle('messages:get', (_e, messageId: number) => db.getMessage(messageId));
-  ipcMain.handle('messages:get-content', async (_e, messageId: number) => {
+  handle('messages:list-by-folder', (_e, folderId: number) => db.listPlacementsForFolder(folderId));
+  handle('messages:get', (_e, messageId: number) => db.getMessage(messageId));
+  handle('messages:get-content', async (_e, messageId: number) => {
     const msg = db.getMessage(messageId);
     if (!msg) return null;
     const raw = blobs.read(msg.blob_path);
@@ -90,7 +112,7 @@ export function registerIpcHandlers(
       attachments: parsed.attachments.map((a) => ({ filename: a.filename, contentType: a.contentType })),
     };
   });
-  ipcMain.handle('messages:get-attachment', async (_e, messageId: number, filename: string) => {
+  handle('messages:get-attachment', async (_e, messageId: number, filename: string) => {
     const msg = db.getMessage(messageId);
     if (!msg) return null;
     const raw = blobs.read(msg.blob_path);
@@ -99,24 +121,24 @@ export function registerIpcHandlers(
     if (!att) return null;
     return { data: Array.from(att.content), contentType: att.contentType };
   });
-  ipcMain.handle('messages:delete', (_e, contentHash: string) => {
+  handle('messages:delete', (_e, contentHash: string) => {
     const msg = db.getMessageByHash(contentHash);
     if (msg) { db.deleteMessage(contentHash); blobs.delete(msg.blob_path); }
   });
-  ipcMain.handle('messages:delete-folder', (_e, folderId: number) => {
+  handle('messages:delete-folder', (_e, folderId: number) => {
     const deleted = db.deleteMessagesInFolder(folderId, true);
     for (const { blobPath } of deleted) { blobs.delete(blobPath); }
     return deleted.length;
   });
 
   // ─── Search ───
-  ipcMain.handle('search:query', (_e, query: string, limit?: number) => {
+  handle('search:query', (_e, query: string, limit?: number) => {
     const ids = fts.search(query, limit);
     return ids.map((id) => db.getMessage(id)).filter(Boolean);
   });
 
   // ─── Sync ───
-  ipcMain.handle('sync:start', async (_e, accountId: number) => {
+  handle('sync:start', async (_e, accountId: number) => {
     const account = db.getAccount(accountId);
     if (!account) throw new Error(`Account not found: ${accountId}`);
     const provider = getProvider(account.provider_id);
@@ -139,17 +161,17 @@ export function registerIpcHandlers(
       activeSyncService = null;
     }
   });
-  ipcMain.handle('sync:cancel', () => { activeSyncService?.cancel(); });
+  handle('sync:cancel', () => { activeSyncService?.cancel(); });
 
   // ─── Credentials ───
-  ipcMain.handle('credentials:is-encrypted', () => credentials.isEncrypted());
-  ipcMain.handle('credentials:unlock', (_e, password: string) => credentials.unlock(password));
-  ipcMain.handle('credentials:set-master', (_e, password: string) => credentials.setMasterPassword(password));
-  ipcMain.handle('credentials:change-master', (_e, oldPw: string, newPw: string) => credentials.changeMasterPassword(oldPw, newPw));
-  ipcMain.handle('credentials:remove-master', (_e, password: string) => credentials.removeMasterPassword(password));
+  handle('credentials:is-encrypted', () => credentials.isEncrypted());
+  handle('credentials:unlock', (_e, password: string) => credentials.unlock(password));
+  handle('credentials:set-master', (_e, password: string) => credentials.setMasterPassword(password));
+  handle('credentials:change-master', (_e, oldPw: string, newPw: string) => credentials.changeMasterPassword(oldPw, newPw));
+  handle('credentials:remove-master', (_e, password: string) => credentials.removeMasterPassword(password));
 
   // ─── Archive Maintenance ───
-  ipcMain.handle('archive:stats', () => {
+  handle('archive:stats', () => {
     const accounts = db.listAccounts();
     const totalMessages = (db.conn.prepare('SELECT COUNT(*) as cnt FROM messages').get() as { cnt: number }).cnt;
     const totalPlacements = (db.conn.prepare('SELECT COUNT(*) as cnt FROM message_placements').get() as { cnt: number }).cnt;
@@ -168,12 +190,12 @@ export function registerIpcHandlers(
     }
     return { totalMessages, totalPlacements, totalFolders, totalAccounts: accounts.length, dbSizeBytes: dbSize, blobsSizeBytes: blobsSize };
   });
-  ipcMain.handle('archive:integrity-check', () => {
+  handle('archive:integrity-check', () => {
     const result = db.conn.pragma('integrity_check') as Array<{ integrity_check: string }>;
     return result.map((r) => r.integrity_check);
   });
-  ipcMain.handle('archive:vacuum', () => { db.conn.exec('VACUUM'); });
-  ipcMain.handle('archive:rebuild-fts', () => {
+  handle('archive:vacuum', () => { db.conn.exec('VACUUM'); });
+  handle('archive:rebuild-fts', () => {
     db.conn.exec("INSERT INTO messages_fts(messages_fts) VALUES('delete-all')");
     db.conn.exec('DELETE FROM messages_fts_shadow');
     const messages = db.conn.prepare('SELECT id, subject, from_addr FROM messages').all() as Array<{ id: number; subject: string; from_addr: string }>;
@@ -181,16 +203,16 @@ export function registerIpcHandlers(
   });
 
   // ─── Settings ───
-  ipcMain.handle('settings:get', (_e, key: string) => db.getSetting(key));
-  ipcMain.handle('settings:set', (_e, key: string, value: string) => db.setSetting(key, value));
+  handle('settings:get', (_e, key: string) => db.getSetting(key));
+  handle('settings:set', (_e, key: string, value: string) => db.setSetting(key, value));
 
   // ─── App lifecycle ───
-  ipcMain.handle('app:quit', () => {
+  handle('app:quit', () => {
     app.quit();
   });
 
-  ipcMain.handle('app:open-external', (_e, url: string) => shell.openExternal(url));
-  ipcMain.handle('app:read-guide', () => {
+  handle('app:open-external', (_e, url: string) => shell.openExternal(url));
+  handle('app:read-guide', () => {
     const guidePath = path.join(app.getAppPath(), 'resources', 'GUIDA.md');
     try {
       return fs.readFileSync(guidePath, 'utf-8');
@@ -198,7 +220,7 @@ export function registerIpcHandlers(
       return null;
     }
   });
-  ipcMain.handle('app:open-attachment', async (_e, messageId: number, filename: string) => {
+  handle('app:open-attachment', async (_e, messageId: number, filename: string) => {
     const msg = db.getMessage(messageId);
     if (!msg) return;
     const raw = blobs.read(msg.blob_path);
@@ -210,7 +232,7 @@ export function registerIpcHandlers(
     fs.writeFileSync(tmpPath, att.content);
     shell.openPath(tmpPath);
   });
-  ipcMain.handle('app:save-attachment', async (_e, messageId: number, filename: string) => {
+  handle('app:save-attachment', async (_e, messageId: number, filename: string) => {
     const msg = db.getMessage(messageId);
     if (!msg) return { ok: false };
     const raw = blobs.read(msg.blob_path);
@@ -227,10 +249,10 @@ export function registerIpcHandlers(
   });
 
   // ─── Preview Windows ───
-  ipcMain.handle('preview:open-window', (_e, messageId: number) => {
+  handle('preview:open-window', (_e, messageId: number) => {
     previewWindows.open(messageId);
   });
-  ipcMain.handle('preview:close-all-windows', () => {
+  handle('preview:close-all-windows', () => {
     previewWindows.closeAll();
   });
 

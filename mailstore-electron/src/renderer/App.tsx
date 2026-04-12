@@ -10,6 +10,7 @@ import { GuidaPage } from './pages/GuidaPage';
 import { AboutPage } from './pages/AboutPage';
 import { UnlockDialog } from './components/MasterPasswordDialogs';
 import { AppMenuBar } from './components/AppMenuBar';
+import { ErrorDialog } from './components/ErrorDialog';
 import { PrintRegistryProvider, usePrintRegistry } from './components/PrintRegistry';
 
 function Navigator({ onNavigate }: { onNavigate: (path: string) => void }) {
@@ -148,6 +149,7 @@ export function App(): React.ReactElement {
       <HashRouter>
         <AppShell onToggleTheme={toggleTheme} />
       </HashRouter>
+      <ErrorDialog />
     </PrintRegistryProvider>
   );
 }

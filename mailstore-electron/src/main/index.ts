@@ -46,6 +46,26 @@ function createWindow(): void {
   });
 }
 
+function forwardErrorToRenderer(source: string, err: unknown): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send('error:show', {
+    channel: source,
+    message: err instanceof Error ? err.message : String(err),
+    stack: err instanceof Error ? err.stack : undefined,
+    timestamp: Date.now(),
+  });
+}
+
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught exception:', err);
+  forwardErrorToRenderer('uncaughtException', err);
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled rejection:', reason);
+  forwardErrorToRenderer('unhandledRejection', reason);
+});
+
 app.whenReady().then(createWindow).catch((err) => {
   console.error('Failed to create window:', err);
   app.exit(1);
