@@ -20,15 +20,58 @@ interface MenuState {
   folderPath: string;
 }
 
-function FolderNode({ folder, selected, onSelect, onContextMenu, messagesRefreshToken }: {
+interface RenameState {
+  folderId: number;
+  currentPath: string;
+}
+
+function FolderNode({ folder, selected, onSelect, onContextMenu, messagesRefreshToken, renaming, onRenameSubmit, onRenameCancel }: {
   folder: Folder;
   selected: boolean;
   onSelect: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
   messagesRefreshToken?: number;
+  renaming?: boolean;
+  onRenameSubmit?: (newPath: string) => void;
+  onRenameCancel?: () => void;
 }) {
   const { data: count, refetch } = useIpc<number>('folders:count-messages', folder.id, false);
+  const [editValue, setEditValue] = useState(folder.path);
   useEffect(() => { refetch(); }, [messagesRefreshToken, refetch]);
+  useEffect(() => { setEditValue(folder.path); }, [folder.path]);
+
+  const commitRename = () => {
+    const trimmed = editValue.trim();
+    if (trimmed && trimmed !== folder.path) {
+      onRenameSubmit?.(trimmed);
+    } else {
+      onRenameCancel?.();
+    }
+  };
+
+  if (renaming) {
+    return (
+      <div style={{ padding: '2px 8px 2px 24px', fontSize: 13 }}>
+        <input
+          autoFocus
+          value={editValue}
+          onChange={(e) => setEditValue(e.target.value)}
+          onBlur={commitRename}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commitRename();
+            if (e.key === 'Escape') onRenameCancel?.();
+          }}
+          style={{
+            width: '100%', fontSize: 13, padding: '1px 4px',
+            border: '1px solid var(--border)', borderRadius: 3,
+            background: 'var(--bg-primary)', color: 'var(--text-primary)',
+            outline: 'none', boxSizing: 'border-box',
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div onClick={onSelect}
       onContextMenu={onContextMenu}
@@ -44,13 +87,16 @@ function FolderNode({ folder, selected, onSelect, onContextMenu, messagesRefresh
   );
 }
 
-function AccountNode({ account, selectedFolderId, onSelectFolder, onContextMenu, refreshToken, messagesRefreshToken }: {
+function AccountNode({ account, selectedFolderId, onSelectFolder, onContextMenu, refreshToken, messagesRefreshToken, renamingFolderId, onRenameSubmit, onRenameCancel }: {
   account: any;
   selectedFolderId: number | null;
   onSelectFolder: (folderId: number) => void;
   onContextMenu: (e: React.MouseEvent, folder: any) => void;
   refreshToken?: number;
   messagesRefreshToken?: number;
+  renamingFolderId?: number | null;
+  onRenameSubmit?: (folderId: number, newPath: string) => void;
+  onRenameCancel?: () => void;
 }) {
   const { data: folders, refetch } = useIpc<Folder[]>('folders:list', account.id);
   useEffect(() => { refetch(); }, [refreshToken, refetch]);
@@ -61,7 +107,10 @@ function AccountNode({ account, selectedFolderId, onSelectFolder, onContextMenu,
         <FolderNode key={f.id} folder={f} selected={f.id === selectedFolderId}
           onSelect={() => onSelectFolder(f.id)}
           onContextMenu={(e) => onContextMenu(e, f)}
-          messagesRefreshToken={messagesRefreshToken} />
+          messagesRefreshToken={messagesRefreshToken}
+          renaming={renamingFolderId === f.id}
+          onRenameSubmit={(newPath) => onRenameSubmit?.(f.id, newPath)}
+          onRenameCancel={onRenameCancel} />
       ))}
     </div>
   );
@@ -72,6 +121,7 @@ export function FolderTree({
   onDeleteFolderContents, onDeleteFolder, onRenameFolder, refreshToken, messagesRefreshToken,
 }: Props): React.ReactElement {
   const [menu, setMenu] = useState<MenuState | null>(null);
+  const [renaming, setRenaming] = useState<RenameState | null>(null);
 
   useEffect(() => {
     if (!menu) return;
@@ -91,12 +141,18 @@ export function FolderTree({
   };
 
   const handleRename = () => {
-    if (!menu || !onRenameFolder) return;
-    const newPath = prompt('Nuovo nome della cartella:', menu.folderPath);
+    if (!menu) return;
+    setRenaming({ folderId: menu.folderId, currentPath: menu.folderPath });
     setMenu(null);
-    if (newPath && newPath.trim() && newPath !== menu.folderPath) {
-      onRenameFolder(menu.folderId, newPath.trim());
-    }
+  };
+
+  const handleRenameSubmit = (folderId: number, newPath: string) => {
+    setRenaming(null);
+    onRenameFolder?.(folderId, newPath);
+  };
+
+  const handleRenameCancel = () => {
+    setRenaming(null);
   };
 
   const handleDelete = () => {
@@ -124,7 +180,10 @@ export function FolderTree({
       {accounts.map((a: any) => (
         <AccountNode key={a.id} account={a} selectedFolderId={selectedFolderId}
           onSelectFolder={onSelectFolder} onContextMenu={handleContextMenu}
-          refreshToken={refreshToken} messagesRefreshToken={messagesRefreshToken} />
+          refreshToken={refreshToken} messagesRefreshToken={messagesRefreshToken}
+          renamingFolderId={renaming?.folderId ?? null}
+          onRenameSubmit={handleRenameSubmit}
+          onRenameCancel={handleRenameCancel} />
       ))}
       {menu && (
         <div
