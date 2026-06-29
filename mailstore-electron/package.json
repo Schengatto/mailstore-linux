@@ -2,6 +2,8 @@
   "name": "mailstore-linux",
   "version": "1.0.0",
   "description": "Portable email archiver for Linux",
+  "author": "Schengatto <schintu.enrico@gmail.com>",
+  "homepage": "https://github.com/Schengatto/mailstore-linux",
   "main": "dist/main/main/index.js",
   "scripts": {
     "dev": "vite",
