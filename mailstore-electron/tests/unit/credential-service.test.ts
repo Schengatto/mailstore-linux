@@ -83,6 +83,19 @@ describe('CredentialService', () => {
       expect(svc.getPassword(1)).toBe('secret');
     });
 
+    it('rejects a credential file with tampered scrypt parameters', () => {
+      svc.setPassword(1, 'user@test.com', 'secret');
+      svc.setMasterPassword('master123');
+      const encPath = path.join(tmpDir, 'credentials.enc');
+      const data = fs.readFileSync(encPath);
+      // N is stored at offset 8 (magic) + 32 (salt) = 40. Overwrite it with an
+      // oversized value (DoS attempt); unlock must reject it rather than run scrypt.
+      data.writeUInt32LE(2 ** 31, 40);
+      fs.writeFileSync(encPath, data);
+      const svc2 = new CredentialService(tmpDir);
+      expect(svc2.unlock('master123')).toBe(false);
+    });
+
     it('removeMasterPassword decrypts to plaintext', () => {
       svc.setPassword(1, 'user@test.com', 'secret');
       svc.setMasterPassword('master');

@@ -8,6 +8,7 @@ import { ImapClient } from './imap/client';
 import { SyncService } from './services/sync-service';
 import { parseMessage } from './imap/parser';
 import { PROVIDERS, getProvider } from './imap/providers';
+import { escapeRegExp, isSafeExternalUrl, sanitizeAttachmentFilename } from './security';
 import type { BrowserWindow } from 'electron';
 import type { PreviewWindowManager } from './windows/preview-window-manager';
 
@@ -18,7 +19,8 @@ function sendError(win: BrowserWindow, channel: string, err: unknown): void {
   win.webContents.send('error:show', {
     channel,
     message: err instanceof Error ? err.message : String(err),
-    stack: err instanceof Error ? err.stack : undefined,
+    // Stack traces leak internal file paths; only forward them in development.
+    stack: process.env.NODE_ENV === 'development' && err instanceof Error ? err.stack : undefined,
     timestamp: Date.now(),
   });
 }
@@ -103,7 +105,7 @@ export function registerIpcHandlers(
     if (bodyHtml) {
       for (const [cid, { contentType, data }] of parsed.cidMap) {
         const dataUri = `data:${contentType};base64,${data.toString('base64')}`;
-        bodyHtml = bodyHtml.replace(new RegExp(`cid:${cid}`, 'gi'), dataUri);
+        bodyHtml = bodyHtml.replace(new RegExp(`cid:${escapeRegExp(cid)}`, 'gi'), dataUri);
       }
     }
     return {
@@ -211,7 +213,10 @@ export function registerIpcHandlers(
     app.quit();
   });
 
-  handle('app:open-external', (_e, url: string) => shell.openExternal(url));
+  handle('app:open-external', (_e, url: string) => {
+    if (!isSafeExternalUrl(url)) return;
+    return shell.openExternal(url);
+  });
   handle('app:read-guide', () => {
     const guidePath = path.join(app.getAppPath(), 'resources', 'GUIDA.md');
     try {
@@ -227,7 +232,7 @@ export function registerIpcHandlers(
     const parsed = await parseMessage(raw);
     const att = parsed.attachments.find((a) => a.filename === filename);
     if (!att) return;
-    const tmpPath = path.join(archive.root, '.tmp', filename);
+    const tmpPath = path.join(archive.root, '.tmp', sanitizeAttachmentFilename(filename));
     fs.mkdirSync(path.dirname(tmpPath), { recursive: true });
     fs.writeFileSync(tmpPath, att.content);
     shell.openPath(tmpPath);

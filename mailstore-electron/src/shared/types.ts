@@ -138,6 +138,8 @@ export interface IpcChannels {
   'accounts:delete': { args: [accountId: number]; result: void };
   'folders:list': { args: [accountId: number]; result: Folder[] };
   'folders:count-messages': { args: [folderId: number, recursive: boolean]; result: number };
+  'folders:rename': { args: [folderId: number, newPath: string]; result: void };
+  'folders:delete': { args: [folderId: number]; result: number };
   'messages:list-by-folder': { args: [folderId: number]; result: Placement[] };
   'messages:get': { args: [messageId: number]; result: Message | null };
   'messages:get-content': { args: [messageId: number]; result: { bodyText: string; bodyHtml: string | null; attachments: { filename: string; contentType: string }[] } };
@@ -162,4 +164,9 @@ export interface IpcChannels {
   'providers:get': { args: [providerId: string]; result: Provider | null };
   'app:open-external': { args: [url: string]; result: void };
   'app:open-attachment': { args: [messageId: number, filename: string]; result: void };
+  'app:save-attachment': { args: [messageId: number, filename: string]; result: { ok: boolean; path?: string } };
+  'app:read-guide': { args: []; result: string | null };
+  'app:quit': { args: []; result: void };
+  'preview:open-window': { args: [messageId: number]; result: void };
+  'preview:close-all-windows': { args: []; result: void };
 }

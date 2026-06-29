@@ -85,6 +85,16 @@ const MIGRATIONS: string[] = [
   INSERT INTO schema_version (version, applied_at) VALUES (3, strftime('%s', 'now'));`,
 ];
 
+/**
+ * Escape a value for safe use in a SQL `LIKE ... ESCAPE '\'` pattern.
+ * IMAP folder paths may legitimately contain `%` or `_`, which are LIKE
+ * wildcards; without escaping, a folder named `A_B` would match siblings
+ * like `AXB` and corrupt/delete unrelated rows.
+ */
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
 export class Database {
   readonly conn: SqliteDb;
   fts: FtsIndex | null = null;
@@ -119,7 +129,9 @@ export class Database {
     ).v ?? 0;
 
     for (let i = currentVersion; i < MIGRATIONS.length; i++) {
-      this.conn.exec(MIGRATIONS[i]);
+      // Wrap each migration unit in a transaction so a crash mid-migration
+      // cannot leave the schema half-applied (partial DDL + missing version row).
+      this.conn.transaction(() => this.conn.exec(MIGRATIONS[i]))();
     }
   }
 
@@ -223,8 +235,8 @@ export class Database {
     ).get(folder.account_id, newPath, folderId);
     if (conflict) throw new Error(`Una cartella con il percorso "${newPath}" esiste già`);
     const descendants = this.conn.prepare(
-      'SELECT id, path FROM folders WHERE account_id = ? AND path LIKE ?',
-    ).all(folder.account_id, `${folder.path}/%`) as Array<{ id: number; path: string }>;
+      "SELECT id, path FROM folders WHERE account_id = ? AND path LIKE ? ESCAPE '\\'",
+    ).all(folder.account_id, `${escapeLike(folder.path)}/%`) as Array<{ id: number; path: string }>;
     this.begin();
     try {
       this.conn.prepare('UPDATE folders SET path = ? WHERE id = ?').run(newPath, folderId);
@@ -239,21 +251,65 @@ export class Database {
     }
   }
 
+  /** Resolve the target folder plus, when recursive, all its descendants. */
+  private resolveFolderIds(
+    folder: { account_id: number; path: string }, folderId: number, recursive: boolean,
+  ): number[] {
+    if (!recursive) return [folderId];
+    const rows = this.conn.prepare(
+      "SELECT id FROM folders WHERE account_id = ? AND (id = ? OR path LIKE ? ESCAPE '\\')",
+    ).all(folder.account_id, folderId, `${escapeLike(folder.path)}/%`) as Array<{ id: number }>;
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * Remove the placements of the given folders, then delete and tombstone only
+   * the messages that are left with no placement in ANY folder. Messages shared
+   * with other folders (deduplication) are preserved. Must run inside a
+   * transaction. Returns the messages that were fully removed (for blob cleanup).
+   */
+  private purgeFolderPlacements(folderIds: number[]): Array<{ contentHash: string; blobPath: string }> {
+    if (folderIds.length === 0) return [];
+    const placeholders = folderIds.map(() => '?').join(', ');
+
+    const candidates = this.conn.prepare(
+      `SELECT DISTINCT m.id, m.content_hash, m.blob_path
+         FROM messages m
+         JOIN message_placements mp ON mp.message_id = m.id
+        WHERE mp.folder_id IN (${placeholders})`,
+    ).all(...folderIds) as Array<{ id: number; content_hash: string; blob_path: string }>;
+
+    this.conn.prepare(
+      `DELETE FROM message_placements WHERE folder_id IN (${placeholders})`,
+    ).run(...folderIds);
+
+    const stillPlaced = this.conn.prepare('SELECT 1 FROM message_placements WHERE message_id = ? LIMIT 1');
+    const deleteMsg = this.conn.prepare('DELETE FROM messages WHERE id = ?');
+    const tombstone = this.conn.prepare(
+      'INSERT OR IGNORE INTO deleted_messages (content_hash, deleted_at) VALUES (?, ?)',
+    );
+    const now = Math.floor(Date.now() / 1000);
+    const removed: Array<{ contentHash: string; blobPath: string }> = [];
+    for (const msg of candidates) {
+      if (stillPlaced.get(msg.id)) continue; // still referenced by another folder
+      this.fts?.remove(msg.id);
+      deleteMsg.run(msg.id);
+      tombstone.run(msg.content_hash, now);
+      removed.push({ contentHash: msg.content_hash, blobPath: msg.blob_path });
+    }
+    return removed;
+  }
+
   deleteFolder(folderId: number): Array<{ contentHash: string; blobPath: string }> {
     const folder = this.getFolder(folderId);
     if (!folder) return [];
-    const deleted = this.deleteMessagesInFolder(folderId, true);
-    this.begin();
-    try {
-      this.conn.prepare(
-        'DELETE FROM folders WHERE account_id = ? AND (id = ? OR path LIKE ?)',
-      ).run(folder.account_id, folderId, `${folder.path}/%`);
-      this.commit();
-    } catch (err) {
-      this.rollback();
-      throw err;
-    }
-    return deleted;
+    const folderIds = this.resolveFolderIds(folder, folderId, true);
+    return this.conn.transaction(() => {
+      const removed = this.purgeFolderPlacements(folderIds);
+      const placeholders = folderIds.map(() => '?').join(', ');
+      this.conn.prepare(`DELETE FROM folders WHERE id IN (${placeholders})`).run(...folderIds);
+      return removed;
+    })();
   }
 
   // ─── Messages ───
@@ -299,9 +355,13 @@ export class Database {
   ): void {
     const now = Math.floor(Date.now() / 1000);
     this.conn.prepare(
-      `INSERT OR IGNORE INTO message_placements
+      `INSERT INTO message_placements
         (message_id, folder_id, imap_uid, imap_uidvalidity, flags, fetched_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(message_id, folder_id, imap_uid) DO UPDATE SET
+         flags = excluded.flags,
+         imap_uidvalidity = excluded.imap_uidvalidity,
+         fetched_at = excluded.fetched_at`,
     ).run(messageId, folderId, imapUid, uidvalidity, JSON.stringify(flags), now);
   }
 
@@ -345,44 +405,8 @@ export class Database {
   deleteMessagesInFolder(folderId: number, recursive: boolean): Array<{ contentHash: string; blobPath: string }> {
     const folder = this.getFolder(folderId);
     if (!folder) return [];
-
-    let messages: any[];
-    if (recursive) {
-      messages = this.conn.prepare(
-        `SELECT DISTINCT m.content_hash, m.blob_path, m.id
-         FROM messages m
-         JOIN message_placements mp ON mp.message_id = m.id
-         JOIN folders f ON f.id = mp.folder_id
-         WHERE f.id = ? OR f.path LIKE ?`,
-      ).all(folderId, `${folder.path}/%`);
-    } else {
-      messages = this.conn.prepare(
-        `SELECT DISTINCT m.content_hash, m.blob_path, m.id
-         FROM messages m
-         JOIN message_placements mp ON mp.message_id = m.id
-         WHERE mp.folder_id = ?`,
-      ).all(folderId);
-    }
-
-    const result: Array<{ contentHash: string; blobPath: string }> = [];
-    this.begin();
-    try {
-      const now = Math.floor(Date.now() / 1000);
-      for (const msg of messages) {
-        this.fts?.remove(msg.id);
-        this.conn.prepare('DELETE FROM message_placements WHERE message_id = ?').run(msg.id);
-        this.conn.prepare('DELETE FROM messages WHERE id = ?').run(msg.id);
-        this.conn.prepare(
-          'INSERT OR IGNORE INTO deleted_messages (content_hash, deleted_at) VALUES (?, ?)',
-        ).run(msg.content_hash, now);
-        result.push({ contentHash: msg.content_hash, blobPath: msg.blob_path });
-      }
-      this.commit();
-    } catch (err) {
-      this.rollback();
-      throw err;
-    }
-    return result;
+    const folderIds = this.resolveFolderIds(folder, folderId, recursive);
+    return this.conn.transaction(() => this.purgeFolderPlacements(folderIds))();
   }
 
   countMessagesInFolder(folderId: number, recursive: boolean): number {
@@ -394,8 +418,8 @@ export class Database {
         `SELECT COUNT(DISTINCT mp.message_id) as cnt
          FROM message_placements mp
          JOIN folders f ON f.id = mp.folder_id
-         WHERE f.id = ? OR f.path LIKE ?`,
-      ).get(folderId, `${folder.path}/%`) as { cnt: number };
+         WHERE f.id = ? OR f.path LIKE ? ESCAPE '\\'`,
+      ).get(folderId, `${escapeLike(folder.path)}/%`) as { cnt: number };
       return row.cnt;
     }
 

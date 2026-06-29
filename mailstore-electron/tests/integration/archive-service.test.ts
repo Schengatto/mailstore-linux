@@ -43,12 +43,13 @@ describe('ArchiveService', () => {
     expect(() => svc.open('nonexistent')).toThrow();
   });
 
-  it('list returns all archives', () => {
+  it('list returns archive descriptors without opening connections', () => {
     svc.create('alpha').close();
     svc.create('beta').close();
     const archives = svc.list();
     expect(archives.map((a) => a.name)).toEqual(['alpha', 'beta']);
-    archives.forEach((a) => a.close());
+    // Descriptors are plain metadata — no live db handle to close.
+    expect(archives.every((a) => typeof a.root === 'string' && !('close' in a))).toBe(true);
   });
 
   it('deleteMessageById removes message and blob', () => {

@@ -30,16 +30,21 @@ function Navigator({ onNavigate }: { onNavigate: (path: string) => void }) {
       width: 220, minWidth: 220, background: 'var(--bg-secondary)',
       borderRight: '1px solid var(--border)', padding: '8px 0', overflowY: 'auto',
     }}>
-      {items.map((item) => (
-        <div key={item.path} onClick={() => onNavigate(item.path)}
-          style={{
-            padding: '8px 16px', cursor: 'pointer',
-            background: location.pathname === item.path ? 'var(--bg-selected)' : 'transparent',
-            color: location.pathname === item.path ? 'var(--text-primary)' : 'var(--text-secondary)',
-          }}>
-          {item.label}
-        </div>
-      ))}
+      {items.map((item) => {
+        const active = location.pathname === item.path;
+        return (
+          <button key={item.path} type="button" onClick={() => onNavigate(item.path)}
+            aria-current={active ? 'page' : undefined}
+            style={{
+              display: 'block', width: '100%', textAlign: 'left',
+              padding: '8px 16px', cursor: 'pointer', border: 'none', font: 'inherit',
+              background: active ? 'var(--bg-selected)' : 'transparent',
+              color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+            }}>
+            {item.label}
+          </button>
+        );
+      })}
     </nav>
   );
 }
@@ -110,8 +115,18 @@ function AppShell({ onToggleTheme }: AppShellProps): React.ReactElement {
   );
 }
 
+function readCachedTheme(): 'dark' | 'light' {
+  try {
+    const cached = localStorage.getItem('theme');
+    if (cached === 'light' || cached === 'dark') return cached;
+  } catch { /* localStorage unavailable */ }
+  return 'dark';
+}
+
 export function App(): React.ReactElement {
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  // Initialise from a synchronous cache so the first paint matches the saved
+  // theme instead of flashing the default before the async IPC value arrives.
+  const [theme, setTheme] = useState<'dark' | 'light'>(readCachedTheme);
   const [locked, setLocked] = useState(true);
   const [checking, setChecking] = useState(true);
 
@@ -128,14 +143,18 @@ export function App(): React.ReactElement {
       if (saved === 'light' || saved === 'dark') {
         setTheme(saved as 'dark' | 'light');
         document.documentElement.setAttribute('data-theme', saved as string);
+        try { localStorage.setItem('theme', saved as string); } catch { /* ignore */ }
       }
     }).catch(() => {});
+    // Run once on mount: apply the cached theme then reconcile with the stored value.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const toggleTheme = () => {
     setTheme((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);
+      try { localStorage.setItem('theme', next); } catch { /* ignore */ }
       window.api?.invoke('settings:set', 'theme', next).catch(() => {});
       return next;
     });

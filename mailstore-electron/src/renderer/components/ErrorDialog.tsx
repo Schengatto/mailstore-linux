@@ -37,7 +37,7 @@ export function ErrorDialog(): React.ReactElement | null {
         </div>
         <div style={{ flex: 1, overflowY: 'auto', marginBottom: 16 }}>
           {errors.map((err, i) => (
-            <div key={i} style={{
+            <div key={`${err.timestamp}-${err.channel}-${i}`} style={{
               marginBottom: i < errors.length - 1 ? 12 : 0,
               padding: 12, background: 'var(--bg-secondary)', borderRadius: 6,
               border: '1px solid var(--border)',

@@ -99,4 +99,35 @@ describe('SyncService', () => {
     const stats = await svc.run();
     expect(stats.messagesAdded).toBeLessThan(3);
   });
+
+  it('does not advance the folder UID watermark when cancelled mid-folder', async () => {
+    fakeImap.addFolder('INBOX', 1, [
+      { uid: 1, raw: makeEmail('Msg1', 'Body1') },
+      { uid: 2, raw: makeEmail('Msg2', 'Body2') },
+      { uid: 3, raw: makeEmail('Msg3', 'Body3') },
+    ]);
+    let svc: SyncService | undefined;
+    svc = new SyncService(db, blobs, fts, fakeImap as any, accountId, 'test', 'pass',
+      (_path, current) => { if (current === 1) svc?.cancel(); });
+    const stats = await svc.run();
+
+    expect(stats.messagesAdded).toBeLessThan(3);
+    const folder = db.listFolders(accountId).find((f: any) => f.path === 'INBOX');
+    expect(folder).toBeDefined();
+    // uidnext must stay at the default (1), NOT jump to the server's uidnext (4),
+    // otherwise the UIDs we never fetched would be skipped forever.
+    expect(folder.uidnext).toBe(1);
+  });
+
+  it('advances the folder UID watermark after a complete folder sync', async () => {
+    fakeImap.addFolder('INBOX', 7, [
+      { uid: 1, raw: makeEmail('A', 'a') },
+      { uid: 2, raw: makeEmail('B', 'b') },
+    ]);
+    const svc = new SyncService(db, blobs, fts, fakeImap as any, accountId, 'test', 'pass');
+    await svc.run();
+    const folder = db.listFolders(accountId).find((f: any) => f.path === 'INBOX');
+    expect(folder.uidvalidity).toBe(7);
+    expect(folder.uidnext).toBe(3); // max uid (2) + 1
+  });
 });

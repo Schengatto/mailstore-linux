@@ -34,7 +34,11 @@ export function useIpc<T>(channel: string, ...args: unknown[]): {
     }
   }, [channel]);
 
-  useEffect(() => { fetch(); }, [fetch, ...args]);
+  // Serialise args to a stable key so the effect re-runs when arg *values*
+  // change, not a new reference every render (which would loop forever when a
+  // caller passes object/array args).
+  const argsKey = JSON.stringify(args);
+  useEffect(() => { fetch(); }, [fetch, argsKey]);
 
   return { data, loading, error, refetch: fetch };
 }
