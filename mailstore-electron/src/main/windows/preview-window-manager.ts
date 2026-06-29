@@ -1,5 +1,6 @@
 import { BrowserWindow } from 'electron';
 import path from 'path';
+import { hardenWindow } from '../security';
 
 export class PreviewWindowManager {
   private windows = new Map<number, BrowserWindow>();
@@ -25,6 +26,7 @@ export class PreviewWindowManager {
       },
     });
 
+    hardenWindow(win);
     win.on('closed', () => { this.windows.delete(messageId); });
 
     if (process.env.NODE_ENV === 'development') {

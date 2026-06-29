@@ -174,6 +174,106 @@ describe('Database', () => {
     });
   });
 
+  describe('folder deletion (deduplication-safe)', () => {
+    let accountId: number;
+
+    beforeEach(() => {
+      accountId = db.insertAccount('gmail', 'Gmail', 'gmail', 'imap.gmail.com', 993, true, 'u@g.com');
+    });
+
+    function addMessage(hash: string): number {
+      return db.insertMessageIfNew(hash, null, 'Subj', 'f@t.com', [], [], null, 100, false, `blobs/${hash.slice(0, 2)}/${hash}.eml`);
+    }
+
+    it('preserves a message still placed in another folder', () => {
+      const inbox = db.upsertFolder(accountId, 'INBOX', '/');
+      const sent = db.upsertFolder(accountId, 'Sent', '/');
+      const hash = 'a'.repeat(64);
+      const msgId = addMessage(hash);
+      db.insertPlacement(msgId, inbox, 1, 1, []);
+      db.insertPlacement(msgId, sent, 2, 1, []);
+
+      const removed = db.deleteMessagesInFolder(inbox, false);
+
+      expect(removed).toHaveLength(0); // shared message → not removed, blob kept
+      expect(db.getMessageByHash(hash)).not.toBeNull();
+      expect(db.isMessageDeleted(hash)).toBe(false);
+      expect(db.listPlacementsForFolder(inbox)).toHaveLength(0);
+      expect(db.listPlacementsForFolder(sent)).toHaveLength(1);
+    });
+
+    it('removes and tombstones a message exclusive to the folder', () => {
+      const inbox = db.upsertFolder(accountId, 'INBOX', '/');
+      const hash = 'b'.repeat(64);
+      const msgId = addMessage(hash);
+      db.insertPlacement(msgId, inbox, 1, 1, []);
+
+      const removed = db.deleteMessagesInFolder(inbox, false);
+
+      expect(removed).toHaveLength(1);
+      expect(removed[0].contentHash).toBe(hash);
+      expect(db.getMessageByHash(hash)).toBeNull();
+      expect(db.isMessageDeleted(hash)).toBe(true);
+    });
+
+    it('deleteFolder removes the folder, its descendants and their exclusive messages', () => {
+      const parent = db.upsertFolder(accountId, 'Archive', '/');
+      const child = db.upsertFolder(accountId, 'Archive/2024', '/');
+      const hash = 'c'.repeat(64);
+      const msgId = addMessage(hash);
+      db.insertPlacement(msgId, child, 1, 1, []);
+
+      const removed = db.deleteFolder(parent);
+
+      expect(removed).toHaveLength(1);
+      expect(db.getFolder(parent)).toBeNull();
+      expect(db.getFolder(child)).toBeNull();
+      expect(db.getMessageByHash(hash)).toBeNull();
+    });
+
+    it('escapes LIKE wildcards in folder path on recursive delete', () => {
+      // 'A_B' must NOT match the sibling 'AXB' because '_' is a LIKE wildcard.
+      const target = db.upsertFolder(accountId, 'A_B', '/');
+      const targetChild = db.upsertFolder(accountId, 'A_B/Sub', '/');
+      const sibling = db.upsertFolder(accountId, 'AXB/Sub', '/');
+
+      const inTarget = 'd'.repeat(64);
+      const inSibling = 'e'.repeat(64);
+      db.insertPlacement(addMessage(inTarget), targetChild, 1, 1, []);
+      db.insertPlacement(addMessage(inSibling), sibling, 1, 1, []);
+
+      db.deleteMessagesInFolder(target, true);
+
+      expect(db.getMessageByHash(inTarget)).toBeNull();      // descendant of A_B → removed
+      expect(db.getMessageByHash(inSibling)).not.toBeNull(); // AXB sibling → preserved
+    });
+
+    it('countMessagesInFolder escapes LIKE wildcards', () => {
+      const target = db.upsertFolder(accountId, 'A_B', '/');
+      const targetChild = db.upsertFolder(accountId, 'A_B/Sub', '/');
+      const sibling = db.upsertFolder(accountId, 'AXB/Sub', '/');
+      db.insertPlacement(addMessage('f'.repeat(64)), targetChild, 1, 1, []);
+      db.insertPlacement(addMessage('a1'.repeat(32)), sibling, 1, 1, []);
+
+      expect(db.countMessagesInFolder(target, true)).toBe(1);
+    });
+  });
+
+  describe('placement flags refresh', () => {
+    it('updates flags when the same placement is re-synced', () => {
+      const accountId = db.insertAccount('gmail', 'Gmail', 'gmail', 'imap.gmail.com', 993, true, 'u@g.com');
+      const folderId = db.upsertFolder(accountId, 'INBOX', '/');
+      const msgId = db.insertMessageIfNew('9'.repeat(64), null, 'S', 'f@t.com', [], [], null, 1, false, 'blobs/99/9.eml');
+
+      db.insertPlacement(msgId, folderId, 1, 1, ['\\Seen']);
+      db.insertPlacement(msgId, folderId, 1, 1, ['\\Seen', '\\Flagged']);
+
+      const placements = db.listPlacementsForFolder(folderId);
+      expect(placements).toHaveLength(1);
+      expect(JSON.parse(placements[0].flags)).toEqual(['\\Seen', '\\Flagged']);
+    });
+  });
+
   describe('transactions', () => {
     it('rollback reverts changes', () => {
       db.begin();

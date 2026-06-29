@@ -4,6 +4,7 @@ import { resolveDataDir } from './paths';
 import { ArchiveService } from './services/archive-service';
 import { CredentialService } from './services/credential-service';
 import { registerIpcHandlers } from './ipc';
+import { hardenWindow } from './security';
 import { PreviewWindowManager } from './windows/preview-window-manager';
 
 let mainWindow: BrowserWindow | null = null;
@@ -30,6 +31,7 @@ function createWindow(): void {
   });
 
   Menu.setApplicationMenu(null);
+  hardenWindow(mainWindow);
 
   registerIpcHandlers(archive, credentials, archiveService, mainWindow, previewWindows);
 
@@ -51,7 +53,8 @@ function forwardErrorToRenderer(source: string, err: unknown): void {
   mainWindow.webContents.send('error:show', {
     channel: source,
     message: err instanceof Error ? err.message : String(err),
-    stack: err instanceof Error ? err.stack : undefined,
+    // Stack traces leak internal file paths; only forward them in development.
+    stack: process.env.NODE_ENV === 'development' && err instanceof Error ? err.stack : undefined,
     timestamp: Date.now(),
   });
 }

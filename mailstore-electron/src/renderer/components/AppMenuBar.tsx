@@ -104,6 +104,13 @@ export function AppMenuBar(props: AppMenuBarProps): React.ReactElement {
     setOpenMenu((curr) => (curr === name ? null : name));
   };
 
+  const keyActivate = (fn: () => void) => (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      fn();
+    }
+  };
+
   const renderDropdown = (name: string, items: Entry[]): React.ReactElement => (
     <div className="app-menu-dropdown" role="menu" aria-label={name}>
       {items.map((entry, i) => {
@@ -115,12 +122,16 @@ export function AppMenuBar(props: AppMenuBarProps): React.ReactElement {
           <div
             key={item.label}
             role="menuitem"
+            tabIndex={item.disabled ? -1 : 0}
             aria-disabled={item.disabled ? 'true' : undefined}
             className={`app-menu-item${item.disabled ? ' is-disabled' : ''}`}
             onClick={() => {
               if (item.disabled) return;
               item.onSelect();
             }}
+            onKeyDown={keyActivate(() => {
+              if (!item.disabled) item.onSelect();
+            })}
           >
             <span className="app-menu-item-label">{item.label}</span>
             {item.shortcut && <span className="app-menu-item-shortcut">{item.shortcut}</span>}
@@ -135,10 +146,12 @@ export function AppMenuBar(props: AppMenuBarProps): React.ReactElement {
       <div className="app-menu-top">
         <div
           role="menuitem"
+          tabIndex={0}
           aria-haspopup="menu"
           aria-expanded={openMenu === 'file'}
           className={`app-menu-top-item${openMenu === 'file' ? ' is-open' : ''}`}
           onClick={() => toggleMenu('file')}
+          onKeyDown={keyActivate(() => toggleMenu('file'))}
         >
           File
         </div>
@@ -147,10 +160,12 @@ export function AppMenuBar(props: AppMenuBarProps): React.ReactElement {
       <div className="app-menu-top">
         <div
           role="menuitem"
+          tabIndex={0}
           aria-haspopup="menu"
           aria-expanded={openMenu === 'aiuto'}
           className={`app-menu-top-item${openMenu === 'aiuto' ? ' is-open' : ''}`}
           onClick={() => toggleMenu('aiuto')}
+          onKeyDown={keyActivate(() => toggleMenu('aiuto'))}
         >
           Aiuto
         </div>

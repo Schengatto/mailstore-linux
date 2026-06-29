@@ -8,7 +8,7 @@ const { created, FakeBrowserWindow } = vi.hoisted(() => {
     public focusedTimes = 0;
     public closedTimes = 0;
     public listeners: Record<string, Array<() => void>> = {};
-    public webContents = { on: vi.fn() };
+    public webContents = { on: vi.fn(), setWindowOpenHandler: vi.fn(), getURL: vi.fn(() => '') };
     constructor(public opts: any) { created.push(this); }
     loadURL = vi.fn(async () => {});
     loadFile = vi.fn(async () => {});
@@ -51,6 +51,13 @@ describe('PreviewWindowManager', () => {
     expect(created[0].loadFile).toHaveBeenCalled();
   });
 
+  it('open() hardens the window against popups and navigation', () => {
+    const mgr = new PreviewWindowManager('/preload.js');
+    mgr.open(42);
+    expect(created[0].webContents.setWindowOpenHandler).toHaveBeenCalled();
+    expect(created[0].webContents.on).toHaveBeenCalledWith('will-navigate', expect.any(Function));
+  });
+
   it('open() focuses existing window when called twice with same messageId', () => {
     const mgr = new PreviewWindowManager('/preload.js');
     mgr.open(42);
@@ -91,10 +98,11 @@ describe('PreviewWindowManager', () => {
     process.env.NODE_ENV = 'production';
     const mgr = new PreviewWindowManager('/preload.js');
     mgr.open(42);
-    expect(created[0].loadFile).toHaveBeenCalledWith(
-      expect.stringContaining('renderer/index.html'),
-      expect.objectContaining({ search: 'mode=preview&messageId=42' }),
-    );
+    expect(created[0].loadFile).toHaveBeenCalledTimes(1);
+    const [filePath, opts] = created[0].loadFile.mock.calls[0];
+    // Normalize separators so the assertion holds on both Windows and POSIX.
+    expect(filePath.replace(/\\/g, '/')).toContain('renderer/index.html');
+    expect(opts).toEqual(expect.objectContaining({ search: 'mode=preview&messageId=42' }));
     expect(created[0].loadURL).not.toHaveBeenCalled();
   });
 

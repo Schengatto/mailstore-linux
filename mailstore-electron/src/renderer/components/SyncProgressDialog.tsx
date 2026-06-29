@@ -14,7 +14,6 @@ export function SyncProgressDialog({ accountId, onClose }: Props): React.ReactEl
   const [phase, setPhase] = useState<Phase>('running');
   const [label, setLabel] = useState<string>('Avvio...');
   const [stats, setStats] = useState<SyncStats | null>(null);
-  const [fatalError, setFatalError] = useState<string | null>(null);
   const { mutate: startSync } = useIpcMutation<SyncStats>('sync:start');
   const { mutate: cancelSync } = useIpcMutation('sync:cancel');
 
@@ -47,7 +46,6 @@ export function SyncProgressDialog({ accountId, onClose }: Props): React.ReactEl
         );
       } catch (err: unknown) {
         if (cancelled) return;
-        setFatalError(String(err));
         setPhase('error');
         setLabel(`Errore: ${String(err)}`);
       }
@@ -55,6 +53,8 @@ export function SyncProgressDialog({ accountId, onClose }: Props): React.ReactEl
     return () => {
       cancelled = true;
     };
+    // Intentionally keyed only on accountId: the sync must start once per
+    // account, not restart whenever the (stable) startSync identity changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accountId]);
 
@@ -70,6 +70,11 @@ export function SyncProgressDialog({ accountId, onClose }: Props): React.ReactEl
 
   const determinate = progress && progress.total > 0;
   const percent = determinate ? Math.floor((progress!.current / progress!.total) * 100) : null;
+  const title =
+    phase === 'done' ? 'Sincronizzazione completata'
+      : phase === 'error' ? 'Sincronizzazione fallita'
+        : phase === 'cancelling' ? 'Annullamento sincronizzazione'
+          : 'Sincronizzazione in corso';
 
   return (
     <div style={{
@@ -82,7 +87,7 @@ export function SyncProgressDialog({ accountId, onClose }: Props): React.ReactEl
         color: 'var(--text-primary)',
       }}>
         <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 16 }}>
-          Sincronizzazione in corso
+          {title}
         </div>
         <div style={{
           whiteSpace: 'pre-wrap', fontSize: 13, marginBottom: 12,

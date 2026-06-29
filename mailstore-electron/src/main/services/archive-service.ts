@@ -15,6 +15,12 @@ export interface Archive {
   deleteFolderContents(folderId: number): number;
 }
 
+/** Lightweight archive descriptor that holds no open database handle. */
+export interface ArchiveInfo {
+  name: string;
+  root: string;
+}
+
 export class ArchiveService {
   private readonly archivesDir: string;
 
@@ -67,13 +73,18 @@ export class ArchiveService {
     return this.makeArchive(name, root, db, blobs);
   }
 
-  list(): Archive[] {
+  /**
+   * List archives as lightweight descriptors. Does NOT open database
+   * connections — callers that need a live handle must call open() explicitly
+   * (and close it), so repeated listing can't leak file descriptors.
+   */
+  list(): ArchiveInfo[] {
     if (!fs.existsSync(this.archivesDir)) return [];
     return fs.readdirSync(this.archivesDir)
       .filter((name) => NAME_RE.test(name))
       .filter((name) => fs.existsSync(path.join(this.archivesDir, name, 'catalog.db')))
       .sort()
-      .map((name) => this.open(name));
+      .map((name) => ({ name, root: path.join(this.archivesDir, name) }));
   }
 
   private makeArchive(name: string, root: string, db: Database, blobs: BlobStore): Archive {

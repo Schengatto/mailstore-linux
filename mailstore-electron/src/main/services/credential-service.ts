@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { areScryptParamsValid } from '../security';
 
 const MAGIC = Buffer.from('MSELCR02');
 const SCRYPT_N = 2 ** 17;
@@ -101,6 +102,8 @@ export class CredentialService {
     const n = fileData.readUInt32LE(8 + SALT_LEN);
     const r = fileData.readUInt32LE(8 + SALT_LEN + 4);
     const p = fileData.readUInt32LE(8 + SALT_LEN + 8);
+    // Reject tampered work factors before handing them to scrypt (DoS guard).
+    if (!areScryptParamsValid(n, r, p)) return false;
     const iv = fileData.subarray(8 + SALT_LEN + 12, 8 + SALT_LEN + 12 + IV_LEN);
     const ciphertext = fileData.subarray(8 + SALT_LEN + 12 + IV_LEN);
 

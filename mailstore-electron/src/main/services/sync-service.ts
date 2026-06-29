@@ -112,7 +112,12 @@ export class SyncService {
       throw err;
     }
 
-    this.db.updateFolderUidState(folderId, state.uidvalidity, state.uidnext);
+    // Only advance the folder's UID watermark when the folder was fully
+    // processed. If the sync was cancelled mid-folder, advancing uidnext would
+    // permanently skip the UIDs we never fetched on the next incremental sync.
+    if (!this.shouldStop) {
+      this.db.updateFolderUidState(folderId, state.uidvalidity, state.uidnext);
+    }
   }
 
   private async fetchAndStore(
