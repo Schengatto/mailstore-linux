@@ -11,6 +11,7 @@ describe('resolveDataDir', () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mailstore-test-'));
     delete process.env.MAILSTORE_DATA_DIR;
     delete process.env.APPIMAGE;
+    delete process.env.PORTABLE_EXECUTABLE_DIR;
     delete process.env.XDG_DATA_HOME;
   });
 
@@ -32,6 +33,14 @@ describe('resolveDataDir', () => {
     process.env.APPIMAGE = appImagePath;
     const result = resolveDataDir();
     expect(result).toBe(path.join(tmpDir, 'data'));
+  });
+
+  it('uses PORTABLE_EXECUTABLE_DIR (Windows portable) when set', () => {
+    const portableDir = path.join(tmpDir, 'usb', 'MailStore');
+    fs.mkdirSync(portableDir, { recursive: true });
+    process.env.PORTABLE_EXECUTABLE_DIR = portableDir;
+    const result = resolveDataDir();
+    expect(result).toBe(path.join(portableDir, 'data'));
   });
 
   it('uses XDG_DATA_HOME fallback', () => {

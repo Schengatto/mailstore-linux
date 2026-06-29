@@ -14,14 +14,19 @@ export function resolveDataDir(exeDir?: string): string {
     const appImageDir = path.dirname(process.env.APPIMAGE);
     dataDir = path.join(appImageDir, 'data');
   }
-  // 3. Executable directory (if writable)
+  // 3. Windows portable mode (electron-builder sets PORTABLE_EXECUTABLE_DIR to
+  //    the real .exe location; process.execPath points to a temp extract dir).
+  else if (process.env.PORTABLE_EXECUTABLE_DIR) {
+    dataDir = path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'data');
+  }
+  // 4. Executable directory (if writable)
   else {
     const dir = exeDir ?? path.dirname(process.execPath);
     const candidateDir = path.join(dir, 'data');
     if (isWritable(dir)) {
       dataDir = candidateDir;
     }
-    // 4. XDG fallback
+    // 5. XDG fallback
     else {
       const xdgData = process.env.XDG_DATA_HOME ?? path.join(os.homedir(), '.local', 'share');
       dataDir = path.join(xdgData, 'mailstore');

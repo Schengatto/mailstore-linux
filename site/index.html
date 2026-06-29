@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MailStore Linux — Archiviatore email portatile</title>
-  <meta name="description" content="MailStore Linux: archiviatore email portatile per Linux. Scarica l'ultima AppImage dalla build di main." />
+  <meta name="description" content="MailStore Linux: archiviatore email portatile. Scarica l'ultima build per Windows (.exe) o Linux (.deb / AppImage)." />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -16,17 +16,30 @@
   </header>
 
   <main>
-    <a class="download-btn"
-       href="https://github.com/Schengatto/mailstore-linux/releases/download/latest/MailStoreLinux-latest-x86_64.AppImage">
-      Scarica AppImage
-    </a>
-    <p class="hint">Ultima build da <code>main</code> &middot; Linux x86_64</p>
+    <div class="downloads">
+      <a class="download-btn"
+         href="https://github.com/Schengatto/mailstore-linux/releases/download/latest/MailStoreLinux-latest-x64.exe">
+        <span class="os">Windows</span>
+        <span class="kind">Portatile &middot; .exe</span>
+      </a>
+      <a class="download-btn"
+         href="https://github.com/Schengatto/mailstore-linux/releases/download/latest/MailStoreLinux-latest-amd64.deb">
+        <span class="os">Linux</span>
+        <span class="kind">.deb &middot; Debian / Ubuntu</span>
+      </a>
+      <a class="download-btn secondary"
+         href="https://github.com/Schengatto/mailstore-linux/releases/download/latest/MailStoreLinux-latest-x86_64.AppImage">
+        <span class="os">Linux</span>
+        <span class="kind">AppImage &middot; portatile</span>
+      </a>
+    </div>
+    <p class="hint">Ultima build da <code>main</code></p>
   </main>
 
   <footer>
     <a href="https://github.com/Schengatto/mailstore-linux">Codice sorgente</a>
     <span aria-hidden="true">&middot;</span>
-    <a href="https://github.com/Schengatto/mailstore-linux/blob/main/mailstore/resources/GUIDA.md">Guida utente</a>
+    <a href="https://github.com/Schengatto/mailstore-linux/blob/main/mailstore-electron/resources/GUIDA.md">Guida utente</a>
     <span aria-hidden="true">&middot;</span>
     <span>GPL-3.0</span>
   </footer>
